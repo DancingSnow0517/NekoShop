@@ -89,20 +89,106 @@ public final class ShopService {
     private ShopService() {
     }
 
-    private static String buildScopePart(OfferRules.LimitScope scope, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
+    public static long getAccountBalance(ServerPlayer player, AccountType accountType, @Nullable TeamBridge.TeamInfo teamInfo) {
+        if (accountType == AccountType.TEAM && teamInfo != null) {
+            return TeamBridge.getTeamBalance(teamInfo.teamId());
+        }
+        return PlayerShopCapability.get(player).getBalance();
+    }
+
+    public static long addAccountBalance(ServerPlayer player, AccountType accountType, @Nullable TeamBridge.TeamInfo teamInfo, long amount) {
+        if (accountType == AccountType.TEAM && teamInfo != null) {
+            return TeamBridge.addTeamBalance(teamInfo.teamId(), amount);
+        }
+        return PlayerShopCapability.get(player).addBalance(amount);
+    }
+
+    public static boolean subtractAccountBalance(ServerPlayer player, AccountType accountType, @Nullable TeamBridge.TeamInfo teamInfo, long amount) {
+        if (accountType == AccountType.TEAM && teamInfo != null) {
+            return TeamBridge.subtractTeamBalance(teamInfo.teamId(), amount);
+        }
+        return PlayerShopCapability.get(player).subtractBalance(amount);
+    }
+
+    private static String offerLimitKey(ShopOffer offer) {
+        return offer.id().toString();
+    }
+
+    private static String groupLimitKey(OfferGroup group) {
+        return "group:" + group.id();
+    }
+
+    @Nullable
+    private static LimitRecord readLimitRecord(OfferRules.LimitScope scope,
+                                               String entryKey,
+                                               ServerPlayer player,
+                                               @Nullable TeamBridge.TeamInfo teamInfo) {
         return switch (scope) {
-            case GLOBAL -> "GLOBAL";
-            case TEAM -> teamInfo != null ? "TEAM:" + teamInfo.teamId() : "PLAYER:" + player.getUUID();
-            case PLAYER, NONE -> "PLAYER:" + player.getUUID();
+            case GLOBAL -> GlobalShopData.get(player.server).getLimitRecord(entryKey);
+            case TEAM -> teamInfo != null
+                    ? TeamBridge.getTeamLimitRecord(teamInfo.teamId(), entryKey)
+                    : PlayerShopCapability.get(player).getLimitRecord(entryKey);
+            case PLAYER, NONE -> PlayerShopCapability.get(player).getLimitRecord(entryKey);
         };
     }
 
-    public static String buildLimitStorageKey(ShopOffer offer, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
-        return offer.id() + "|" + buildScopePart(offer.rules().limitScope(), player, teamInfo);
-    }
-
-    public static String buildGroupLimitStorageKey(OfferGroup group, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
-        return "group:" + group.id() + "|" + buildScopePart(group.limitScope(), player, teamInfo);
+    private static void updateLimitRecord(OfferRules.LimitScope scope,
+                                          String entryKey,
+                                          OfferRules.ResetPolicy resetPolicy,
+                                          long resetIntervalSeconds,
+                                          boolean alignFixedResetWindow,
+                                          int mcDayInterval,
+                                          boolean hasUsageLimit,
+                                          int quantity,
+                                          long nowSec,
+                                          long currentMcDay,
+                                          ServerPlayer player,
+                                          @Nullable TeamBridge.TeamInfo teamInfo) {
+        switch (scope) {
+            case GLOBAL -> {
+                GlobalShopData globalData = GlobalShopData.get(player.server);
+                LimitRecord rec = globalData.getOrCreateLimitRecord(entryKey);
+                refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
+                        mcDayInterval, rec, nowSec, currentMcDay);
+                if (hasUsageLimit) {
+                    rec.setUsedCount(rec.getUsedCount() + quantity);
+                }
+                rec.setLastUsedEpochSec(nowSec);
+                globalData.touch();
+            }
+            case TEAM -> {
+                if (teamInfo != null) {
+                    LimitRecord rec = TeamBridge.getTeamLimitRecord(teamInfo.teamId(), entryKey);
+                    if (rec == null) {
+                        rec = new LimitRecord();
+                    }
+                    refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
+                            mcDayInterval, rec, nowSec, currentMcDay);
+                    if (hasUsageLimit) {
+                        rec.setUsedCount(rec.getUsedCount() + quantity);
+                    }
+                    rec.setLastUsedEpochSec(nowSec);
+                    TeamBridge.saveTeamLimitRecord(teamInfo.teamId(), entryKey, rec);
+                } else {
+                    LimitRecord rec = PlayerShopCapability.get(player).getOrCreateLimitRecord(entryKey);
+                    refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
+                            mcDayInterval, rec, nowSec, currentMcDay);
+                    if (hasUsageLimit) {
+                        rec.setUsedCount(rec.getUsedCount() + quantity);
+                    }
+                    rec.setLastUsedEpochSec(nowSec);
+                }
+            }
+            case PLAYER, NONE -> {
+                LimitRecord rec = PlayerShopCapability.get(player).getOrCreateLimitRecord(entryKey);
+                refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
+                        mcDayInterval, rec, nowSec, currentMcDay);
+                if (hasUsageLimit) {
+                    rec.setUsedCount(rec.getUsedCount() + quantity);
+                }
+                rec.setLastUsedEpochSec(nowSec);
+            }
+        }
     }
 
     public static OfferRuntimeState evaluateOfferState(ServerPlayer player,
@@ -110,7 +196,7 @@ public final class ShopService {
                                                        AccountType activeAccount,
                                                        @Nullable TeamBridge.TeamInfo teamInfo) {
         MinecraftServer server = player.server;
-        ShopSavedData data = ShopSavedData.get(server);
+        PlayerShopData playerData = PlayerShopCapability.get(player);
         OfferRules rules = offer.rules();
 
         ShopCategory cat = ShopDataManager.get().getCategory(offer.categoryId());
@@ -123,7 +209,7 @@ public final class ShopService {
         }
         if (lockKey.isEmpty() && rules.requireUnlock()) {
             ResourceLocation unlockKey = rules.resolveUnlockKey(offer.id());
-            if (!data.isUnlocked(player.getUUID(), unlockKey)) {
+            if (!playerData.isUnlocked(unlockKey)) {
                 lockKey = "nekoshop.lock.require_unlock";
             }
         }
@@ -145,8 +231,9 @@ public final class ShopService {
         long currentMcDay = worldDayTime / 24000L;
 
         // Offer-level limit & cooldown
-        String limitKey = buildLimitStorageKey(offer, player, teamInfo);
-        LimitRecord record = data.getLimitRecord(limitKey);
+        LimitRecord record = (rules.hasUsageLimit() || rules.cooldownSeconds() > 0L)
+                ? readLimitRecord(rules.limitScope(), offerLimitKey(offer), player, teamInfo)
+                : null;
         int used = 0;
         long secUntilReset = -1L;
         long cooldownRem = 0L;
@@ -177,8 +264,7 @@ public final class ShopService {
 
         OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
         if (group != null && (group.hasUsageLimit() || group.cooldownSeconds() > 0L)) {
-            String groupKey = buildGroupLimitStorageKey(group, player, teamInfo);
-            LimitRecord groupRec = data.getLimitRecord(groupKey);
+            LimitRecord groupRec = readLimitRecord(group.limitScope(), groupLimitKey(group), player, teamInfo);
             if (groupRec != null) {
                 groupUsed = isResetExpired(group.resetPolicy(), group.resetIntervalSeconds(), group.alignFixedResetWindow(),
                         group.mcDayInterval(), groupRec, nowSec, currentMcDay) ? 0 : groupRec.getUsedCount();
@@ -386,8 +472,7 @@ public final class ShopService {
                 : 1;
 
         MinecraftServer server = player.server;
-        ShopSavedData data = ShopSavedData.get(server);
-        data.ensureInitialBalance(player.getUUID());
+        PlayerShopCapability.get(player).ensureInitialBalance();
 
         Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
         TeamBridge.TeamInfo teamInfo = optTeam.orElse(null);
@@ -418,10 +503,6 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.limit_reached", state.remainingUses()));
         }
 
-        AccountKey accountKey = accountType == AccountType.TEAM
-                ? AccountKey.team(teamInfo.teamId())
-                : AccountKey.personal(player.getUUID());
-
         // 1. Validate currency input (with price scaling)
         long totalCurrencyCost = 0L;
         if (offer.currencyInput() > 0L) {
@@ -432,7 +513,7 @@ public final class ShopService {
             } catch (ArithmeticException overflow) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.amount_overflow"));
             }
-            if (data.getBalance(accountKey) < totalCurrencyCost) {
+            if (getAccountBalance(player, accountType, teamInfo) < totalCurrencyCost) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
                         NekoShopConfig.formatCurrency(totalCurrencyCost)));
             }
@@ -474,7 +555,7 @@ public final class ShopService {
 
         // 4. Commit atomically
         if (totalCurrencyCost > 0L) {
-            data.subtractBalance(accountKey, totalCurrencyCost);
+            subtractAccountBalance(player, accountType, teamInfo, totalCurrencyCost);
         }
         for (int slot = 0; slot < 36; slot++) {
             if (reserved[slot] > 0) {
@@ -491,13 +572,13 @@ public final class ShopService {
             } catch (ArithmeticException ex) {
                 rewardAmount = NekoShopConfig.getMaxBalance();
             }
-            data.addBalance(accountKey, rewardAmount);
+            addAccountBalance(player, accountType, teamInfo, rewardAmount);
         }
         for (ItemStack rewardStack : rewardStacks) {
             giveOrDrop(player, rewardStack);
         }
 
-        // 5. Update offer & group limit / cooldown records
+        // 5. Update offer & group limit / cooldown records in their respective scoped storage
         OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
         boolean needOfferRecord = rules.hasUsageLimit() || rules.cooldownSeconds() > 0L;
         boolean needGroupRecord = group != null && (group.hasUsageLimit() || group.cooldownSeconds() > 0L);
@@ -505,26 +586,17 @@ public final class ShopService {
             long nowSec = Instant.now().getEpochSecond();
             long currentMcDay = server.overworld().getDayTime() / 24000L;
             if (needOfferRecord) {
-                String limitKey = buildLimitStorageKey(offer, player, teamInfo);
-                LimitRecord rec = data.getOrCreateLimitRecord(limitKey);
-                refreshRecordWindowForWrite(rules.resetPolicy(), rules.resetIntervalSeconds(),
-                        rules.alignFixedResetWindow(), rules.mcDayInterval(), rec, nowSec, currentMcDay);
-                if (rules.hasUsageLimit()) {
-                    rec.setUsedCount(rec.getUsedCount() + quantity);
-                }
-                rec.setLastUsedEpochSec(nowSec);
+                updateLimitRecord(rules.limitScope(), offerLimitKey(offer),
+                        rules.resetPolicy(), rules.resetIntervalSeconds(),
+                        rules.alignFixedResetWindow(), rules.mcDayInterval(),
+                        rules.hasUsageLimit(), quantity, nowSec, currentMcDay, player, teamInfo);
             }
             if (needGroupRecord) {
-                String groupKey = buildGroupLimitStorageKey(group, player, teamInfo);
-                LimitRecord groupRec = data.getOrCreateLimitRecord(groupKey);
-                refreshRecordWindowForWrite(group.resetPolicy(), group.resetIntervalSeconds(),
-                        group.alignFixedResetWindow(), group.mcDayInterval(), groupRec, nowSec, currentMcDay);
-                if (group.hasUsageLimit()) {
-                    groupRec.setUsedCount(groupRec.getUsedCount() + quantity);
-                }
-                groupRec.setLastUsedEpochSec(nowSec);
+                updateLimitRecord(group.limitScope(), groupLimitKey(group),
+                        group.resetPolicy(), group.resetIntervalSeconds(),
+                        group.alignFixedResetWindow(), group.mcDayInterval(),
+                        group.hasUsageLimit(), quantity, nowSec, currentMcDay, player, teamInfo);
             }
-            data.touchLimitRecord();
         }
 
         player.inventoryMenu.broadcastChanges();
@@ -547,7 +619,7 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.withdraw_disabled"));
         }
 
-        AccountKey accountKey;
+        TeamBridge.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
             Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
             if (optTeam.isEmpty()) {
@@ -556,9 +628,7 @@ public final class ShopService {
             if (!optTeam.get().canWithdraw()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
             }
-            accountKey = AccountKey.team(optTeam.get().teamId());
-        } else {
-            accountKey = AccountKey.personal(player.getUUID());
+            teamInfo = optTeam.get();
         }
 
         int clampedCount = Math.min(count, 2304);
@@ -571,9 +641,8 @@ public final class ShopService {
         long tax = (long) Math.ceil(baseCost * NekoShopConfig.getWithdrawTaxRate());
         long totalCost = baseCost + tax;
 
-        ShopSavedData data = ShopSavedData.get(player.server);
-        data.ensureInitialBalance(player.getUUID());
-        if (data.getBalance(accountKey) < totalCost) {
+        PlayerShopCapability.get(player).ensureInitialBalance();
+        if (getAccountBalance(player, accountType, teamInfo) < totalCost) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
                     NekoShopConfig.formatCurrency(totalCost)));
         }
@@ -586,7 +655,7 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.inventory_full"));
         }
 
-        data.subtractBalance(accountKey, totalCost);
+        subtractAccountBalance(player, accountType, teamInfo, totalCost);
         for (ItemStack s : stacks) {
             giveOrDrop(player, s);
         }
@@ -606,7 +675,7 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.withdraw_disabled"));
         }
 
-        AccountKey accountKey;
+        TeamBridge.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
             Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
             if (optTeam.isEmpty()) {
@@ -615,9 +684,7 @@ public final class ShopService {
             if (!optTeam.get().canWithdraw()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
             }
-            accountKey = AccountKey.team(optTeam.get().teamId());
-        } else {
-            accountKey = AccountKey.personal(player.getUUID());
+            teamInfo = optTeam.get();
         }
 
         long remaining = desiredAmount;
@@ -641,9 +708,8 @@ public final class ShopService {
         long tax = (long) Math.ceil(actualValue * NekoShopConfig.getWithdrawTaxRate());
         long totalCost = actualValue + tax;
 
-        ShopSavedData data = ShopSavedData.get(player.server);
-        data.ensureInitialBalance(player.getUUID());
-        if (data.getBalance(accountKey) < totalCost) {
+        PlayerShopCapability.get(player).ensureInitialBalance();
+        if (getAccountBalance(player, accountType, teamInfo) < totalCost) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
                     NekoShopConfig.formatCurrency(totalCost)));
         }
@@ -651,7 +717,7 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.inventory_full"));
         }
 
-        data.subtractBalance(accountKey, totalCost);
+        subtractAccountBalance(player, accountType, teamInfo, totalCost);
         for (ItemStack s : stacks) {
             giveOrDrop(player, s);
         }
@@ -669,24 +735,21 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.not_a_coin"));
         }
 
-        AccountKey accountKey;
+        TeamBridge.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
             Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
             if (optTeam.isEmpty()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
             }
-            accountKey = AccountKey.team(optTeam.get().teamId());
-        } else {
-            accountKey = AccountKey.personal(player.getUUID());
+            teamInfo = optTeam.get();
         }
 
         long gross = match.value() * stack.getCount();
         long tax = (long) Math.floor(gross * NekoShopConfig.getDepositTaxRate());
         long net = Math.max(1L, gross - tax);
 
-        ShopSavedData data = ShopSavedData.get(player.server);
-        data.ensureInitialBalance(player.getUUID());
-        long added = data.addBalance(accountKey, net);
+        PlayerShopCapability.get(player).ensureInitialBalance();
+        long added = addAccountBalance(player, accountType, teamInfo, net);
         if (added <= 0L) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
         }
@@ -696,19 +759,16 @@ public final class ShopService {
     }
 
     public static ActionResult depositAllFromInventory(ServerPlayer player, AccountType accountType) {
-        AccountKey accountKey;
+        TeamBridge.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
             Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
             if (optTeam.isEmpty()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
             }
-            accountKey = AccountKey.team(optTeam.get().teamId());
-        } else {
-            accountKey = AccountKey.personal(player.getUUID());
+            teamInfo = optTeam.get();
         }
 
-        ShopSavedData data = ShopSavedData.get(player.server);
-        data.ensureInitialBalance(player.getUUID());
+        PlayerShopCapability.get(player).ensureInitialBalance();
 
         Inventory inv = player.getInventory();
         long totalAdded = 0L;
@@ -725,7 +785,7 @@ public final class ShopService {
             long gross = match.value() * stack.getCount();
             long tax = (long) Math.floor(gross * NekoShopConfig.getDepositTaxRate());
             long net = Math.max(1L, gross - tax);
-            long added = data.addBalance(accountKey, net);
+            long added = addAccountBalance(player, accountType, teamInfo, net);
             if (added > 0L) {
                 inv.setItem(slot, ItemStack.EMPTY);
                 totalAdded += added;
@@ -755,22 +815,27 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
         }
 
-        AccountKey from = personalToTeam ? AccountKey.personal(player.getUUID()) : AccountKey.team(team.teamId());
-        AccountKey to = personalToTeam ? AccountKey.team(team.teamId()) : AccountKey.personal(player.getUUID());
+        PlayerShopData playerData = PlayerShopCapability.get(player);
+        playerData.ensureInitialBalance();
 
-        ShopSavedData data = ShopSavedData.get(player.server);
-        data.ensureInitialBalance(player.getUUID());
+        long fromBalance = personalToTeam ? playerData.getBalance() : TeamBridge.getTeamBalance(team.teamId());
+        long toBalance = personalToTeam ? TeamBridge.getTeamBalance(team.teamId()) : playerData.getBalance();
 
-        if (data.getBalance(from) < amount) {
+        if (fromBalance < amount) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
                     NekoShopConfig.formatCurrency(amount)));
         }
-        if (data.getBalance(to) + amount > NekoShopConfig.getMaxBalance()) {
+        if (toBalance + amount > NekoShopConfig.getMaxBalance()) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
         }
 
-        data.subtractBalance(from, amount);
-        data.addBalance(to, amount);
+        if (personalToTeam) {
+            playerData.subtractBalance(amount);
+            TeamBridge.addTeamBalance(team.teamId(), amount);
+        } else {
+            TeamBridge.subtractTeamBalance(team.teamId(), amount);
+            playerData.addBalance(amount);
+        }
         return ActionResult.ok(Component.translatable(
                 personalToTeam ? "nekoshop.msg.transfer_to_team_ok" : "nekoshop.msg.transfer_to_personal_ok",
                 NekoShopConfig.formatCurrency(amount)

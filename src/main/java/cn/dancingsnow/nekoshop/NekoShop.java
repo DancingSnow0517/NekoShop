@@ -5,7 +5,7 @@ import cn.dancingsnow.nekoshop.compat.FtbLibraryClientCompat;
 import cn.dancingsnow.nekoshop.compat.QuestBridge;
 import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
-import cn.dancingsnow.nekoshop.economy.ShopSavedData;
+import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
 import cn.dancingsnow.nekoshop.network.SyncShopDataS2CPacket;
 import cn.dancingsnow.nekoshop.registry.ModCreativeTabs;
@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.AddPackFindersEvent;
@@ -51,7 +52,10 @@ public class NekoShop {
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(this::onClientSetup);
         modBus.addListener(this::onAddPackFinders);
+        modBus.addListener(PlayerShopCapability::onRegisterCapabilities);
 
+        MinecraftForge.EVENT_BUS.addGenericListener(Entity.class, PlayerShopCapability::onAttachCapabilities);
+        MinecraftForge.EVENT_BUS.addListener(PlayerShopCapability::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
         MinecraftForge.EVENT_BUS.addListener(this::onDatapackSync);
         MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
@@ -129,7 +133,7 @@ public class NekoShop {
 
     private void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer && serverPlayer.server != null) {
-            ShopSavedData.get(serverPlayer.server).ensureInitialBalance(serverPlayer.getUUID());
+            PlayerShopCapability.onPlayerLoggedIn(serverPlayer);
         }
     }
 }

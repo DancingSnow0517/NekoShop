@@ -150,6 +150,7 @@
   "nekoshop.msg.no_coins_in_inventory": "背包中没有可存入的实体货币。",
   "nekoshop.msg.transfer_to_team_ok": "已向团队账户转入 %s。",
   "nekoshop.msg.transfer_to_personal_ok": "已从团队账户转出 %s 至个人账户。",
+  "nekoshop.msg.team_disband_refund": "队伍已解散，剩余团队余额 %s 已退还至你的个人账户。",
   "nekoshop.msg.quest_unlocked_offer": "已解锁商店兑换项：%s！",
   "nekoshop.msg.quest_reward_currency": "已获得任务货币奖励：%s。",
   "nekoshop.msg.quest_reward_currency_team": "团队账户已获得任务货币奖励：%s。"

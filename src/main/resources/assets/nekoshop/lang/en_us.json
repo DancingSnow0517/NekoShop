@@ -150,6 +150,7 @@
   "nekoshop.msg.no_coins_in_inventory": "No depositable physical coins found in inventory.",
   "nekoshop.msg.transfer_to_team_ok": "Transferred %s to Team Account.",
   "nekoshop.msg.transfer_to_personal_ok": "Transferred %s to Personal Account.",
+  "nekoshop.msg.team_disband_refund": "Your party team was disbanded; remaining team balance (%s) has been refunded to your personal account.",
   "nekoshop.msg.quest_unlocked_offer": "Unlocked shop offer: %s!",
   "nekoshop.msg.quest_reward_currency": "Received quest currency reward: %s.",
   "nekoshop.msg.quest_reward_currency_team": "Team account received quest currency reward: %s."

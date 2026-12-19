@@ -10,9 +10,9 @@ import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
-import cn.dancingsnow.nekoshop.economy.AccountKey;
 import cn.dancingsnow.nekoshop.economy.AccountType;
-import cn.dancingsnow.nekoshop.economy.ShopSavedData;
+import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
+import cn.dancingsnow.nekoshop.economy.PlayerShopData;
 import cn.dancingsnow.nekoshop.economy.ShopService;
 import cn.dancingsnow.nekoshop.registry.ModItems;
 import com.lowdragmc.lowdraglib.gui.texture.ColorBorderTexture;
@@ -472,13 +472,11 @@ public class ShopRootWidget extends WidgetGroup {
             }
             case ACTION_TOGGLE_FAVORITE -> {
                 ResourceLocation offerId = buffer.readResourceLocation();
-                if (serverPlayer.server != null) {
-                    boolean added = ShopSavedData.get(serverPlayer.server).toggleFavorite(serverPlayer.getUUID(), offerId);
-                    sendToast(true, Component.translatable(added
-                            ? "nekoshop.msg.favorite_added"
-                            : "nekoshop.msg.favorite_removed"));
-                    forceNextSync = true;
-                }
+                boolean added = PlayerShopCapability.get(serverPlayer).toggleFavorite(offerId);
+                sendToast(true, Component.translatable(added
+                        ? "nekoshop.msg.favorite_added"
+                        : "nekoshop.msg.favorite_removed"));
+                forceNextSync = true;
             }
             default -> super.handleClientAction(id, buffer);
         }
@@ -495,8 +493,8 @@ public class ShopRootWidget extends WidgetGroup {
         if (!(player instanceof ServerPlayer serverPlayer) || serverPlayer.server == null) {
             return;
         }
-        ShopSavedData data = ShopSavedData.get(serverPlayer.server);
-        data.ensureInitialBalance(serverPlayer.getUUID());
+        PlayerShopData playerData = PlayerShopCapability.get(serverPlayer);
+        playerData.ensureInitialBalance();
 
         teamFeatureEnabled = TeamBridge.isTeamFeatureEnabled();
         Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(serverPlayer);
@@ -512,11 +510,11 @@ public class ShopRootWidget extends WidgetGroup {
             activeAccount = AccountType.PERSONAL;
         }
 
-        personalBalance = data.getBalance(AccountKey.personal(serverPlayer.getUUID()));
-        teamBalance = optTeam.map(ti -> data.getBalance(AccountKey.team(ti.teamId()))).orElse(0L);
+        personalBalance = playerData.getBalance();
+        teamBalance = optTeam.map(ti -> TeamBridge.getTeamBalance(ti.teamId())).orElse(0L);
 
         favorites.clear();
-        favorites.addAll(data.getFavorites(serverPlayer.getUUID()));
+        favorites.addAll(playerData.getFavorites());
 
         offerStates.clear();
         TeamBridge.TeamInfo teamInfo = optTeam.orElse(null);

@@ -4,8 +4,8 @@ import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.NekoShopConfig;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
-import cn.dancingsnow.nekoshop.economy.AccountKey;
-import cn.dancingsnow.nekoshop.economy.ShopSavedData;
+import cn.dancingsnow.nekoshop.economy.GlobalShopData;
+import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import cn.dancingsnow.nekoshop.registry.ModItems;
 import com.mojang.logging.LogUtils;
 import dev.ftb.mods.ftblibrary.config.ConfigCallback;
@@ -224,7 +224,6 @@ public final class FtbQuestsCompat implements QuestBridge.Provider {
             ResourceLocation unlockKey = offer != null ? offer.rules().resolveUnlockKey(offer.id()) : parsed;
             Component label = offer != null ? offer.getResolvedTitleComponent() : Component.literal(unlockKey.toString());
 
-            ShopSavedData data = ShopSavedData.get(player.server);
             if (isTeamReward()) {
                 Set<UUID> memberIds = new LinkedHashSet<>();
                 memberIds.add(player.getUUID());
@@ -235,20 +234,22 @@ public final class FtbQuestsCompat implements QuestBridge.Provider {
                         memberIds.add(online.getUUID());
                     }
                 }
-                int newlyUnlocked = data.unlockForAll(memberIds, unlockKey);
-                if (notify && newlyUnlocked > 0) {
-                    Component msg = Component.translatable("nekoshop.msg.quest_unlocked_offer", label)
-                            .withStyle(ChatFormatting.AQUA);
-                    if (teamData != null) {
-                        for (ServerPlayer online : teamData.getOnlineMembers()) {
-                            online.displayClientMessage(msg, false);
+                GlobalShopData globalData = GlobalShopData.get(player.server);
+                Component msg = Component.translatable("nekoshop.msg.quest_unlocked_offer", label)
+                        .withStyle(ChatFormatting.AQUA);
+                for (UUID memberId : memberIds) {
+                    ServerPlayer onlineMember = player.server.getPlayerList().getPlayer(memberId);
+                    if (onlineMember != null) {
+                        boolean newlyUnlocked = PlayerShopCapability.get(onlineMember).unlock(unlockKey);
+                        if (notify && newlyUnlocked) {
+                            onlineMember.displayClientMessage(msg, false);
                         }
                     } else {
-                        player.displayClientMessage(msg, false);
+                        globalData.addPendingUnlock(memberId, unlockKey);
                     }
                 }
             } else {
-                boolean newlyUnlocked = data.unlock(player.getUUID(), unlockKey);
+                boolean newlyUnlocked = PlayerShopCapability.get(player).unlock(unlockKey);
                 if (notify && newlyUnlocked) {
                     player.displayClientMessage(
                             Component.translatable("nekoshop.msg.quest_unlocked_offer", label)
@@ -398,24 +399,22 @@ public final class FtbQuestsCompat implements QuestBridge.Provider {
             if (amount <= 0L) {
                 return;
             }
-            ShopSavedData data = ShopSavedData.get(player.server);
-            data.ensureInitialBalance(player.getUUID());
+            PlayerShopCapability.get(player).ensureInitialBalance();
 
-            AccountKey accountKey;
+            long added;
             boolean usedTeam = false;
             if (toTeamAccount) {
                 Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
                 if (optTeam.isPresent()) {
-                    accountKey = AccountKey.team(optTeam.get().teamId());
+                    added = TeamBridge.addTeamBalance(optTeam.get().teamId(), amount);
                     usedTeam = true;
                 } else {
-                    accountKey = AccountKey.personal(player.getUUID());
+                    added = PlayerShopCapability.get(player).addBalance(amount);
                 }
             } else {
-                accountKey = AccountKey.personal(player.getUUID());
+                added = PlayerShopCapability.get(player).addBalance(amount);
             }
 
-            long added = data.addBalance(accountKey, amount);
             if (notify && added > 0L) {
                 String msgKey = usedTeam ? "nekoshop.msg.quest_reward_currency_team" : "nekoshop.msg.quest_reward_currency";
                 player.displayClientMessage(

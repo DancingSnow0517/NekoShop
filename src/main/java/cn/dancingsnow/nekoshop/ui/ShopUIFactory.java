@@ -1,7 +1,7 @@
 package cn.dancingsnow.nekoshop.ui;
 
 import cn.dancingsnow.nekoshop.NekoShop;
-import cn.dancingsnow.nekoshop.economy.ShopSavedData;
+import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import com.lowdragmc.lowdraglib.gui.factory.UIFactory;
 import com.lowdragmc.lowdraglib.gui.modular.ModularUI;
 import net.minecraft.network.FriendlyByteBuf;
@@ -21,9 +21,7 @@ public final class ShopUIFactory extends UIFactory<ShopUIHolder> {
     }
 
     public static void openFor(ServerPlayer player) {
-        if (player.server != null) {
-            ShopSavedData.get(player.server).ensureInitialBalance(player.getUUID());
-        }
+        PlayerShopCapability.get(player).ensureInitialBalance();
         INSTANCE.openUI(new ShopUIHolder(false), player);
     }
 
