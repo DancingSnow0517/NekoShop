@@ -31,6 +31,7 @@ public class OfferEntryWidget extends Widget {
     private static final int BORDER_HOVER = 0xCC55FFFF;
     private static final int BORDER_BLOCKED = 0x55FF5555;
 
+    private final ResourceLocation offerId;
     private final boolean cardMode;
     private final ItemStack icon;
     private final int itemCount;
@@ -51,7 +52,8 @@ public class OfferEntryWidget extends Widget {
     private final Consumer<Boolean> onExchange;
     private final Supplier<List<Component>> tooltipSupplier;
 
-    public OfferEntryWidget(int x, int y, int width, int height,
+    public OfferEntryWidget(ResourceLocation offerId,
+                            int x, int y, int width, int height,
                             boolean cardMode,
                             ItemStack icon,
                             int itemCount,
@@ -71,6 +73,7 @@ public class OfferEntryWidget extends Widget {
                             Consumer<Boolean> onExchange,
                             Supplier<List<Component>> tooltipSupplier) {
         super(x, y, width, height);
+        this.offerId = offerId;
         this.cardMode = cardMode;
         this.icon = icon.copyWithCount(1);
         this.itemCount = Math.max(1, itemCount);
@@ -90,6 +93,10 @@ public class OfferEntryWidget extends Widget {
         this.onExchange = onExchange;
         this.tooltipSupplier = tooltipSupplier;
         setClientSideWidget();
+    }
+
+    public ResourceLocation getOfferId() {
+        return offerId;
     }
 
     @Nullable

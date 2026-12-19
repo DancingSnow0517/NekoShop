@@ -134,7 +134,13 @@ public class ShopRootWidget extends WidgetGroup {
     @Nullable
     private ResourceLocation selectedCategoryId = null;
     @Nullable
+    private ResourceLocation hoveredOfferId = null;
+    @Nullable
     private ResourceLocation hoveredGroupId = null;
+    private final List<ResourceLocation> currentDisplayedOfferIds = new ArrayList<>();
+    private boolean pendingResort = false;
+    @Nullable
+    private ResourceLocation orderLockAnchorOfferId = null;
     private DisplayMode displayMode = DisplayMode.LIST;
     private SortMode sortMode = SortMode.SMART;
     private String searchQuery = "";
@@ -684,22 +690,36 @@ public class ShopRootWidget extends WidgetGroup {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
-    @Override
     @OnlyIn(Dist.CLIENT)
-    public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-        // Compute hovered group BEFORE rendering children so all group siblings glow on the exact same frame
+    private void updateHoverState(int mouseX, int mouseY) {
+        hoveredOfferId = null;
         hoveredGroupId = null;
         if (!withdrawModalOpen && offerListWidget.isActive() && offerListWidget.isMouseOverElement(mouseX, mouseY)) {
             for (var child : offerListWidget.widgets) {
                 if (child instanceof OfferEntryWidget entry
                         && entry.isVisible()
                         && entry.isActive()
-                        && entry.getGroupId() != null
                         && entry.isMouseOverElement(mouseX, mouseY)) {
+                    hoveredOfferId = entry.getOfferId();
                     hoveredGroupId = entry.getGroupId();
                     break;
                 }
             }
+        }
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        // Compute hovered offer & group BEFORE rendering children so group glow has zero frame lag
+        updateHoverState(mouseX, mouseY);
+
+        // If a re-sort was deferred while the player was hovering/clicking an item, execute it once cursor leaves
+        if (pendingResort && (hoveredOfferId == null || !hoveredOfferId.equals(orderLockAnchorOfferId))) {
+            pendingResort = false;
+            orderLockAnchorOfferId = null;
+            rebuildOfferList(true, false);
+            updateHoverState(mouseX, mouseY);
         }
 
         super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
@@ -801,7 +821,7 @@ public class ShopRootWidget extends WidgetGroup {
 
         int offerHash = computeOfferListVisualHash();
         if (forceRebuild || offerHash != lastRenderedOfferListHash) {
-            rebuildOfferList(true);
+            rebuildOfferList(true, !forceRebuild);
         }
 
         if (withdrawModalOpen) {
@@ -953,10 +973,51 @@ public class ShopRootWidget extends WidgetGroup {
 
     @OnlyIn(Dist.CLIENT)
     private void rebuildOfferList(boolean preserveScroll) {
+        rebuildOfferList(preserveScroll, false);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void rebuildOfferList(boolean preserveScroll, boolean allowDeferResort) {
         int savedScrollY = preserveScroll ? offerListWidget.getScrollYOffset() : 0;
         offerListWidget.setScrollYOffset(0);
         offerListWidget.clearAllWidgets();
-        List<ShopOffer> offers = getFilteredAndSortedOffers();
+
+        List<ShopOffer> freshSorted = getFilteredAndSortedOffers();
+        List<ShopOffer> offers;
+        if (allowDeferResort
+                && hoveredOfferId != null
+                && !currentDisplayedOfferIds.isEmpty()
+                && !sameOfferIdOrder(freshSorted, currentDisplayedOfferIds)) {
+            Map<ResourceLocation, ShopOffer> freshById = new LinkedHashMap<>();
+            for (ShopOffer o : freshSorted) {
+                freshById.put(o.id(), o);
+            }
+            List<ShopOffer> frozen = new ArrayList<>(currentDisplayedOfferIds.size());
+            for (ResourceLocation id : currentDisplayedOfferIds) {
+                ShopOffer o = freshById.remove(id);
+                if (o != null) {
+                    frozen.add(o);
+                } else if (id.equals(hoveredOfferId)) {
+                    ShopOffer existing = ShopDataManager.get().getOffer(id);
+                    if (existing != null && existing.enabled()) {
+                        frozen.add(existing);
+                    }
+                }
+            }
+            frozen.addAll(freshById.values());
+            offers = frozen;
+            pendingResort = true;
+            orderLockAnchorOfferId = hoveredOfferId;
+        } else {
+            offers = freshSorted;
+            pendingResort = false;
+            orderLockAnchorOfferId = null;
+        }
+
+        currentDisplayedOfferIds.clear();
+        for (ShopOffer offer : offers) {
+            currentDisplayedOfferIds.add(offer.id());
+        }
 
         if (offers.isEmpty()) {
             LabelWidget empty = new LabelWidget(10, 14, Component.translatable("nekoshop.ui.no_offers"));
@@ -995,6 +1056,18 @@ public class ShopRootWidget extends WidgetGroup {
         lastRenderedOfferListHash = computeOfferListVisualHash();
     }
 
+    private static boolean sameOfferIdOrder(List<ShopOffer> offers, List<ResourceLocation> ids) {
+        if (offers.size() != ids.size()) {
+            return false;
+        }
+        for (int i = 0; i < offers.size(); i++) {
+            if (!offers.get(i).id().equals(ids.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     @OnlyIn(Dist.CLIENT)
     private OfferEntryWidget createOfferWidget(ShopOffer offer, int x, int y, int w, int h, boolean cardMode) {
         ShopService.OfferRuntimeState st = offerStates.get(offer.id());
@@ -1030,6 +1103,7 @@ public class ShopRootWidget extends WidgetGroup {
         int groupColor = group != null ? group.highlightColor() : COL_AQUA;
 
         return new OfferEntryWidget(
+                offer.id(),
                 x, y, w, h, cardMode,
                 offer.getPrimaryIconStack(),
                 itemCount,
@@ -1456,19 +1530,16 @@ public class ShopRootWidget extends WidgetGroup {
                                             int mcDayInterval,
                                             int usedCount,
                                             long secondsUntilReset) {
-        return switch (resetPolicy) {
-            case NEVER -> Component.translatable("nekoshop.tooltip.reset_never");
-            case DAILY -> Component.translatable("nekoshop.tooltip.reset_in", formatDuration(secondsUntilReset));
-            case WEEKLY -> Component.translatable("nekoshop.tooltip.reset_weekly", formatDuration(secondsUntilReset));
-            case MONTHLY -> Component.translatable("nekoshop.tooltip.reset_monthly", formatDuration(secondsUntilReset));
-            case MC_DAY -> Component.translatable("nekoshop.tooltip.reset_mc_day", mcDayInterval, formatDuration(secondsUntilReset));
-            case INTERVAL -> {
-                if (!alignFixedResetWindow && usedCount == 0) {
-                    yield Component.translatable("nekoshop.tooltip.reset_after_trade", formatDuration(resetIntervalSeconds));
-                }
-                yield Component.translatable("nekoshop.tooltip.reset_in", formatDuration(secondsUntilReset));
+        if (resetPolicy == OfferRules.ResetPolicy.NEVER) {
+            return Component.translatable("nekoshop.tooltip.reset_never");
+        }
+        if (!alignFixedResetWindow && usedCount == 0) {
+            if (resetPolicy == OfferRules.ResetPolicy.MC_DAY) {
+                return Component.translatable("nekoshop.tooltip.reset_after_trade_mc_day", mcDayInterval);
             }
-        };
+            return Component.translatable("nekoshop.tooltip.reset_after_trade", formatDuration(secondsUntilReset));
+        }
+        return Component.translatable("nekoshop.tooltip.reset_in", formatDuration(secondsUntilReset));
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -1813,11 +1884,15 @@ public class ShopRootWidget extends WidgetGroup {
         if (hours >= 24) {
             long days = hours / 24;
             long remH = hours % 24;
-            return days + "d " + remH + "h";
+            return remH == 0 ? days + "d" : days + "d " + remH + "h";
         }
         if (hours > 0) {
-            return String.format(Locale.ROOT, "%dh %02dm", hours, mins);
+            return mins == 0 && secs == 0
+                    ? hours + "h"
+                    : String.format(Locale.ROOT, "%dh %02dm", hours, mins);
         }
-        return String.format(Locale.ROOT, "%dm %02ds", mins, secs);
+        return secs == 0
+                ? mins + "m"
+                : String.format(Locale.ROOT, "%dm %02ds", mins, secs);
     }
 }

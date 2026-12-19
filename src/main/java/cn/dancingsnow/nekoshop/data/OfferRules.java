@@ -37,7 +37,7 @@ public record OfferRules(
 ) {
     public static final OfferRules DEFAULT = new OfferRules(
             0, LimitScope.NONE, ResetPolicy.NEVER,
-            0L, true, 1, 0L,
+            0L, false, 1, 0L,
             AccountPolicy.ANY, PriceScaling.NONE,
             null, 0, List.of(),
             false, null, "", null,
@@ -182,7 +182,7 @@ public record OfferRules(
         }
         ResetPolicy resetPolicy = ResetPolicy.parse(GsonHelper.getAsString(obj, "reset_policy", "never"));
         long resetIntervalSeconds = Math.max(0L, GsonHelper.getAsLong(obj, "reset_interval_seconds", 0L));
-        boolean alignFixed = GsonHelper.getAsBoolean(obj, "align_fixed_reset_window", true);
+        boolean alignFixed = GsonHelper.getAsBoolean(obj, "align_fixed_reset_window", false);
         int mcDayInterval = Math.max(1, GsonHelper.getAsInt(obj, "mc_day_interval", 1));
         long cooldownSeconds = Math.max(0L, GsonHelper.getAsLong(obj, "cooldown_seconds", 0L));
         AccountPolicy accountPolicy = AccountPolicy.parse(GsonHelper.getAsString(obj, "account_policy", "any"));

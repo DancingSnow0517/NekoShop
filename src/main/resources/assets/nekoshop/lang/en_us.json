@@ -109,6 +109,7 @@
   "nekoshop.tooltip.reset_monthly": "Monthly reset in %s",
   "nekoshop.tooltip.reset_mc_day": "Resets every %d MC day(s) (%s)",
   "nekoshop.tooltip.reset_after_trade": "Quota resets %s after trading",
+  "nekoshop.tooltip.reset_after_trade_mc_day": "Quota resets %d MC day(s) after trading",
   "nekoshop.tooltip.cooldown_active": "Cooldown: %s remaining",
   "nekoshop.tooltip.cooldown_rule": "Trade cooldown: %s",
   "nekoshop.tooltip.click_buy": "Click to exchange x1",

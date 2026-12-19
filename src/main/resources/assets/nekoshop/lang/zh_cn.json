@@ -109,6 +109,7 @@
   "nekoshop.tooltip.reset_monthly": "每月重置（剩余 %s）",
   "nekoshop.tooltip.reset_mc_day": "每 %d 个游戏日重置（约 %s）",
   "nekoshop.tooltip.reset_after_trade": "交易限额将在交易后 %s 重置",
+  "nekoshop.tooltip.reset_after_trade_mc_day": "交易限额将在交易后 %d 个游戏日重置",
   "nekoshop.tooltip.cooldown_active": "冷却中，剩余 %s",
   "nekoshop.tooltip.cooldown_rule": "单次交易冷却: %s",
   "nekoshop.tooltip.click_buy": "左键点击兑换 x1",

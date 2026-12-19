@@ -141,7 +141,7 @@ public final class ShopService {
                                           boolean hasUsageLimit,
                                           int quantity,
                                           long nowSec,
-                                          long currentMcDay,
+                                          long worldDayTime,
                                           ServerPlayer player,
                                           @Nullable TeamBridge.TeamInfo teamInfo) {
         switch (scope) {
@@ -149,7 +149,7 @@ public final class ShopService {
                 GlobalShopData globalData = GlobalShopData.get(player.server);
                 LimitRecord rec = globalData.getOrCreateLimitRecord(entryKey);
                 refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
-                        mcDayInterval, rec, nowSec, currentMcDay);
+                        mcDayInterval, rec, nowSec, worldDayTime);
                 if (hasUsageLimit) {
                     rec.setUsedCount(rec.getUsedCount() + quantity);
                 }
@@ -163,7 +163,7 @@ public final class ShopService {
                         rec = new LimitRecord();
                     }
                     refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
-                            mcDayInterval, rec, nowSec, currentMcDay);
+                            mcDayInterval, rec, nowSec, worldDayTime);
                     if (hasUsageLimit) {
                         rec.setUsedCount(rec.getUsedCount() + quantity);
                     }
@@ -172,7 +172,7 @@ public final class ShopService {
                 } else {
                     LimitRecord rec = PlayerShopCapability.get(player).getOrCreateLimitRecord(entryKey);
                     refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
-                            mcDayInterval, rec, nowSec, currentMcDay);
+                            mcDayInterval, rec, nowSec, worldDayTime);
                     if (hasUsageLimit) {
                         rec.setUsedCount(rec.getUsedCount() + quantity);
                     }
@@ -182,7 +182,7 @@ public final class ShopService {
             case PLAYER, NONE -> {
                 LimitRecord rec = PlayerShopCapability.get(player).getOrCreateLimitRecord(entryKey);
                 refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
-                        mcDayInterval, rec, nowSec, currentMcDay);
+                        mcDayInterval, rec, nowSec, worldDayTime);
                 if (hasUsageLimit) {
                     rec.setUsedCount(rec.getUsedCount() + quantity);
                 }
@@ -228,7 +228,6 @@ public final class ShopService {
 
         long nowSec = Instant.now().getEpochSecond();
         long worldDayTime = server.overworld().getDayTime();
-        long currentMcDay = worldDayTime / 24000L;
 
         // Offer-level limit & cooldown
         LimitRecord record = (rules.hasUsageLimit() || rules.cooldownSeconds() > 0L)
@@ -240,7 +239,7 @@ public final class ShopService {
 
         if (record != null) {
             used = isResetExpired(rules.resetPolicy(), rules.resetIntervalSeconds(), rules.alignFixedResetWindow(),
-                    rules.mcDayInterval(), record, nowSec, currentMcDay) ? 0 : record.getUsedCount();
+                    rules.mcDayInterval(), record, nowSec, worldDayTime) ? 0 : record.getUsedCount();
             if (rules.cooldownSeconds() > 0L && record.getLastUsedEpochSec() > 0L) {
                 long elapsed = nowSec - record.getLastUsedEpochSec();
                 if (elapsed < rules.cooldownSeconds()) {
@@ -267,7 +266,7 @@ public final class ShopService {
             LimitRecord groupRec = readLimitRecord(group.limitScope(), groupLimitKey(group), player, teamInfo);
             if (groupRec != null) {
                 groupUsed = isResetExpired(group.resetPolicy(), group.resetIntervalSeconds(), group.alignFixedResetWindow(),
-                        group.mcDayInterval(), groupRec, nowSec, currentMcDay) ? 0 : groupRec.getUsedCount();
+                        group.mcDayInterval(), groupRec, nowSec, worldDayTime) ? 0 : groupRec.getUsedCount();
                 if (group.cooldownSeconds() > 0L && groupRec.getLastUsedEpochSec() > 0L) {
                     long elapsed = nowSec - groupRec.getLastUsedEpochSec();
                     if (elapsed < group.cooldownSeconds()) {
@@ -330,35 +329,54 @@ public final class ShopService {
         return "";
     }
 
+    private static long rollingIntervalSeconds(OfferRules.ResetPolicy resetPolicy, long resetIntervalSeconds) {
+        return switch (resetPolicy) {
+            case INTERVAL -> Math.max(1L, resetIntervalSeconds);
+            case DAILY -> 86_400L;
+            case WEEKLY -> 7L * 86_400L;
+            case MONTHLY -> 30L * 86_400L;
+            case NEVER, MC_DAY -> 0L;
+        };
+    }
+
     private static boolean isResetExpired(OfferRules.ResetPolicy resetPolicy,
                                           long resetIntervalSeconds,
                                           boolean alignFixedResetWindow,
                                           int mcDayInterval,
                                           LimitRecord rec,
                                           long nowSec,
-                                          long currentMcDay) {
+                                          long worldDayTime) {
         if (rec.getUsedCount() <= 0) {
             return false;
         }
+        if (resetPolicy == OfferRules.ResetPolicy.NEVER) {
+            return false;
+        }
+        if (resetPolicy == OfferRules.ResetPolicy.MC_DAY) {
+            int step = Math.max(1, mcDayInterval);
+            if (alignFixedResetWindow) {
+                long currentMcDay = worldDayTime / 24000L;
+                long bucketStart = (currentMcDay / step) * step;
+                return rec.getWindowStartMcDay() != bucketStart;
+            } else {
+                long startTick = rec.getWindowStartMcDay();
+                return startTick < 0L || worldDayTime < startTick || worldDayTime >= startTick + step * 24000L;
+            }
+        }
+        if (!alignFixedResetWindow) {
+            long interval = rollingIntervalSeconds(resetPolicy, resetIntervalSeconds);
+            return nowSec >= rec.getWindowStartEpochSec() + interval;
+        }
         return switch (resetPolicy) {
-            case NEVER -> false;
             case INTERVAL -> {
                 long interval = Math.max(1L, resetIntervalSeconds);
-                if (alignFixedResetWindow) {
-                    long currentBucketStart = (nowSec / interval) * interval;
-                    yield rec.getWindowStartEpochSec() != currentBucketStart;
-                } else {
-                    yield nowSec >= rec.getWindowStartEpochSec() + interval;
-                }
+                long currentBucketStart = (nowSec / interval) * interval;
+                yield rec.getWindowStartEpochSec() != currentBucketStart;
             }
             case DAILY -> rec.getWindowStartEpochSec() != startOfTodayEpochSec();
             case WEEKLY -> rec.getWindowStartEpochSec() != startOfWeekEpochSec();
             case MONTHLY -> rec.getWindowStartEpochSec() != startOfMonthEpochSec();
-            case MC_DAY -> {
-                int step = Math.max(1, mcDayInterval);
-                long bucketStart = (currentMcDay / step) * step;
-                yield rec.getWindowStartMcDay() != bucketStart;
-            }
+            default -> false;
         };
     }
 
@@ -370,29 +388,40 @@ public final class ShopService {
                                                  int effectiveUsed,
                                                  long nowSec,
                                                  long worldDayTime) {
+        if (resetPolicy == OfferRules.ResetPolicy.NEVER) {
+            return -1L;
+        }
+        if (resetPolicy == OfferRules.ResetPolicy.MC_DAY) {
+            int step = Math.max(1, mcDayInterval);
+            if (alignFixedResetWindow) {
+                long currentMcDay = worldDayTime / 24000L;
+                long nextResetDay = ((currentMcDay / step) + 1L) * step;
+                long remainingTicks = Math.max(0L, nextResetDay * 24000L - worldDayTime);
+                return remainingTicks / 20L;
+            } else if (rec != null && effectiveUsed > 0 && rec.getWindowStartMcDay() >= 0L) {
+                long remainingTicks = Math.max(0L, (rec.getWindowStartMcDay() + step * 24000L) - worldDayTime);
+                return remainingTicks / 20L;
+            } else {
+                return (step * 24000L) / 20L;
+            }
+        }
+        if (!alignFixedResetWindow) {
+            long interval = rollingIntervalSeconds(resetPolicy, resetIntervalSeconds);
+            if (rec != null && effectiveUsed > 0) {
+                return Math.max(0L, (rec.getWindowStartEpochSec() + interval) - nowSec);
+            }
+            return interval;
+        }
         return switch (resetPolicy) {
-            case NEVER -> -1L;
             case INTERVAL -> {
                 long interval = Math.max(1L, resetIntervalSeconds);
-                if (alignFixedResetWindow) {
-                    long nextWindow = ((nowSec / interval) + 1L) * interval;
-                    yield Math.max(0L, nextWindow - nowSec);
-                } else if (rec != null && effectiveUsed > 0) {
-                    yield Math.max(0L, (rec.getWindowStartEpochSec() + interval) - nowSec);
-                } else {
-                    yield interval;
-                }
+                long nextWindow = ((nowSec / interval) + 1L) * interval;
+                yield Math.max(0L, nextWindow - nowSec);
             }
             case DAILY -> Math.max(0L, startOfTomorrowEpochSec() - nowSec);
             case WEEKLY -> Math.max(0L, startOfNextWeekEpochSec() - nowSec);
             case MONTHLY -> Math.max(0L, startOfNextMonthEpochSec() - nowSec);
-            case MC_DAY -> {
-                int step = Math.max(1, mcDayInterval);
-                long currentMcDay = worldDayTime / 24000L;
-                long nextResetDay = ((currentMcDay / step) + 1L) * step;
-                long remainingTicks = Math.max(0L, nextResetDay * 24000L - worldDayTime);
-                yield remainingTicks / 20L;
-            }
+            default -> -1L;
         };
     }
 
@@ -432,27 +461,38 @@ public final class ShopService {
                                                     int mcDayInterval,
                                                     LimitRecord rec,
                                                     long nowSec,
-                                                    long currentMcDay) {
-        if (isResetExpired(resetPolicy, resetIntervalSeconds, alignFixedResetWindow, mcDayInterval, rec, nowSec, currentMcDay)) {
+                                                    long worldDayTime) {
+        if (isResetExpired(resetPolicy, resetIntervalSeconds, alignFixedResetWindow, mcDayInterval, rec, nowSec, worldDayTime)) {
             rec.setUsedCount(0);
+        }
+        if (resetPolicy == OfferRules.ResetPolicy.NEVER) {
+            return;
+        }
+        if (resetPolicy == OfferRules.ResetPolicy.MC_DAY) {
+            if (alignFixedResetWindow) {
+                long currentMcDay = worldDayTime / 24000L;
+                int step = Math.max(1, mcDayInterval);
+                rec.setWindowStartMcDay((currentMcDay / step) * step);
+            } else if (rec.getUsedCount() == 0) {
+                rec.setWindowStartMcDay(worldDayTime);
+            }
+            return;
+        }
+        if (!alignFixedResetWindow) {
+            if (rec.getUsedCount() == 0) {
+                rec.setWindowStartEpochSec(nowSec);
+            }
+            return;
         }
         switch (resetPolicy) {
             case INTERVAL -> {
                 long interval = Math.max(1L, resetIntervalSeconds);
-                if (alignFixedResetWindow) {
-                    rec.setWindowStartEpochSec((nowSec / interval) * interval);
-                } else if (rec.getUsedCount() == 0) {
-                    rec.setWindowStartEpochSec(nowSec);
-                }
+                rec.setWindowStartEpochSec((nowSec / interval) * interval);
             }
             case DAILY -> rec.setWindowStartEpochSec(startOfTodayEpochSec());
             case WEEKLY -> rec.setWindowStartEpochSec(startOfWeekEpochSec());
             case MONTHLY -> rec.setWindowStartEpochSec(startOfMonthEpochSec());
-            case MC_DAY -> {
-                int step = Math.max(1, mcDayInterval);
-                rec.setWindowStartMcDay((currentMcDay / step) * step);
-            }
-            case NEVER -> {
+            default -> {
             }
         }
     }
@@ -584,18 +624,18 @@ public final class ShopService {
         boolean needGroupRecord = group != null && (group.hasUsageLimit() || group.cooldownSeconds() > 0L);
         if (needOfferRecord || needGroupRecord) {
             long nowSec = Instant.now().getEpochSecond();
-            long currentMcDay = server.overworld().getDayTime() / 24000L;
+            long worldDayTime = server.overworld().getDayTime();
             if (needOfferRecord) {
                 updateLimitRecord(rules.limitScope(), offerLimitKey(offer),
                         rules.resetPolicy(), rules.resetIntervalSeconds(),
                         rules.alignFixedResetWindow(), rules.mcDayInterval(),
-                        rules.hasUsageLimit(), quantity, nowSec, currentMcDay, player, teamInfo);
+                        rules.hasUsageLimit(), quantity, nowSec, worldDayTime, player, teamInfo);
             }
             if (needGroupRecord) {
                 updateLimitRecord(group.limitScope(), groupLimitKey(group),
                         group.resetPolicy(), group.resetIntervalSeconds(),
                         group.alignFixedResetWindow(), group.mcDayInterval(),
-                        group.hasUsageLimit(), quantity, nowSec, currentMcDay, player, teamInfo);
+                        group.hasUsageLimit(), quantity, nowSec, worldDayTime, player, teamInfo);
             }
         }
 

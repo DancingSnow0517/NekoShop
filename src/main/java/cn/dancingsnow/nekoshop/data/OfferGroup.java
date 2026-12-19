@@ -55,7 +55,7 @@ public record OfferGroup(
                 GsonHelper.getAsString(obj, "reset_policy", "never")
         );
         long resetInterval = Math.max(0L, GsonHelper.getAsLong(obj, "reset_interval_seconds", 0L));
-        boolean alignFixed = GsonHelper.getAsBoolean(obj, "align_fixed_reset_window", true);
+        boolean alignFixed = GsonHelper.getAsBoolean(obj, "align_fixed_reset_window", false);
         int mcDayInterval = Math.max(1, GsonHelper.getAsInt(obj, "mc_day_interval", 1));
         long cooldownSec = Math.max(0L, GsonHelper.getAsLong(obj, "cooldown_seconds", 0L));
         int highlightColor = parseColor(obj, "highlight_color", 0xFF55FFFF);
