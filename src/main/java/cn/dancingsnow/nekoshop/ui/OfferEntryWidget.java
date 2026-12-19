@@ -1,0 +1,261 @@
+package cn.dancingsnow.nekoshop.ui;
+
+import cn.dancingsnow.nekoshop.NekoShop;
+import com.lowdragmc.lowdraglib.gui.util.DrawerHelper;
+import com.lowdragmc.lowdraglib.gui.widget.Widget;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+public class OfferEntryWidget extends Widget {
+    private static final ResourceLocation STAR_TEX = ResourceLocation.fromNamespaceAndPath(NekoShop.MOD_ID, "textures/gui/star_gold.png");
+
+    private static final int BG_READY = 0x4810141C;
+    private static final int BG_DIM = 0x280A0C10;
+    private static final int BG_HOVER = 0x781E2736;
+
+    private static final int BORDER_READY = 0x38FFFFFF;
+    private static final int BORDER_FAV = 0x99FFD54F;
+    private static final int BORDER_HOVER = 0xCC55FFFF;
+    private static final int BORDER_BLOCKED = 0x55FF5555;
+
+    private final boolean cardMode;
+    private final ItemStack icon;
+    private final int itemCount;
+    private final String title;
+    private final String priceText;
+    private final int priceColor;
+    private final ItemStack barterInputIcon;
+    private final String limitHint;
+    private final boolean favorite;
+    private final boolean affordable;
+    private final boolean blocked;
+    private final Runnable onToggleFavorite;
+    private final Consumer<Boolean> onExchange;
+    private final Supplier<List<Component>> tooltipSupplier;
+
+    public OfferEntryWidget(int x, int y, int width, int height,
+                            boolean cardMode,
+                            ItemStack icon,
+                            int itemCount,
+                            String title,
+                            String priceText,
+                            int priceColor,
+                            ItemStack barterInputIcon,
+                            String limitHint,
+                            boolean favorite,
+                            boolean affordable,
+                            boolean blocked,
+                            Runnable onToggleFavorite,
+                            Consumer<Boolean> onExchange,
+                            Supplier<List<Component>> tooltipSupplier) {
+        super(x, y, width, height);
+        this.cardMode = cardMode;
+        this.icon = icon.copyWithCount(1);
+        this.itemCount = Math.max(1, itemCount);
+        this.title = title;
+        this.priceText = priceText;
+        this.priceColor = priceColor;
+        this.barterInputIcon = barterInputIcon.isEmpty() ? ItemStack.EMPTY : barterInputIcon.copyWithCount(1);
+        this.limitHint = limitHint;
+        this.favorite = favorite;
+        this.affordable = affordable;
+        this.blocked = blocked;
+        this.onToggleFavorite = onToggleFavorite;
+        this.onExchange = onExchange;
+        this.tooltipSupplier = tooltipSupplier;
+        setClientSideWidget();
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        int x = getPositionX();
+        int y = getPositionY();
+        int w = getSizeWidth();
+        int h = getSizeHeight();
+        boolean hovered = isActive() && isMouseOverElement(mouseX, mouseY);
+
+        int bg = hovered ? BG_HOVER : (affordable && !blocked ? BG_READY : BG_DIM);
+        int border = hovered ? BORDER_HOVER : (blocked ? BORDER_BLOCKED : (favorite ? BORDER_FAV : BORDER_READY));
+
+        graphics.fill(x, y, x + w, y + h, border);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
+
+        Font font = Minecraft.getInstance().font;
+        if (cardMode) {
+            drawCardContent(graphics, font, x, y, w, h);
+        } else {
+            drawListContent(graphics, font, x, y, w, h, hovered);
+        }
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+        if (isActive() && isMouseOverElement(mouseX, mouseY)
+                && gui != null && gui.getModularUIGui() != null) {
+            List<Component> tips = tooltipSupplier.get();
+            if (tips != null && !tips.isEmpty()) {
+                gui.getModularUIGui().setHoverTooltip(tips, ItemStack.EMPTY, null, null);
+            }
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void drawCardContent(GuiGraphics graphics, Font font, int x, int y, int w, int h) {
+        int statusColor = blocked ? 0xAAFF5555 : (affordable ? 0xAA55FF55 : 0x448892A4);
+        graphics.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, statusColor);
+
+        // Main item icon centered at top; corner badge shows item stack count only when > 1
+        int ix = x + (w - 16) / 2;
+        int iy = y + 3;
+        if (!icon.isEmpty()) {
+            String countBadge = itemCount > 1 ? String.valueOf(itemCount) : "";
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(ix, iy, -200.0F);
+            DrawerHelper.drawItemStack(graphics, icon, 0, 0, -1, countBadge);
+            pose.popPose();
+        }
+
+        // Bottom row: unified trade price / gain / barter cost
+        int effectivePriceColor = blocked ? 0xFFFF7777 : (affordable ? priceColor : dimColor(priceColor));
+        if (!barterInputIcon.isEmpty()) {
+            // Barter: tiny 8x8 input item icon + count centered at bottom
+            float miniScale = 0.5F;
+            float textScale = 0.78F;
+            int textW = Math.round(font.width(priceText) * textScale);
+            int totalW = 8 + 2 + textW;
+            int startX = x + (w - totalW) / 2;
+            int rowY = y + h - 11;
+
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.scale(miniScale, miniScale, 1.0F);
+            pose.translate(startX / miniScale, rowY / miniScale, -200.0F);
+            DrawerHelper.drawItemStack(graphics, barterInputIcon, 0, 0, -1, "");
+            pose.popPose();
+
+            DrawerHelper.drawStringSized(graphics, priceText, startX + 10, rowY + 1, effectivePriceColor, true, textScale, false);
+        } else if (!priceText.isEmpty()) {
+            int maxW = w - 4;
+            int rawW = font.width(priceText);
+            float scale = rawW > maxW ? Math.max(0.55F, (float) maxW / rawW) : 0.8F;
+            DrawerHelper.drawStringSized(graphics, priceText, x + w / 2.0F, y + h - 10, effectivePriceColor, true, scale, true);
+        }
+
+        // Favorite star top-right
+        if (favorite) {
+            graphics.pose().pushPose();
+            graphics.pose().translate(0.0F, 0.0F, 60.0F);
+            graphics.blit(STAR_TEX, x + w - 9, y + 2, 0, 0, 7, 7, 7, 7);
+            graphics.pose().popPose();
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void drawListContent(GuiGraphics graphics, Font font, int x, int y, int w, int h, boolean hovered) {
+        int barColor = blocked ? 0xCCFF5555 : (favorite ? 0xFFFFD54F : (affordable ? 0xCC55FF55 : 0x448892A4));
+        graphics.fill(x + 1, y + 1, x + 3, y + h - 1, barColor);
+
+        // Left column: item stack quantity
+        String qtyStr = String.valueOf(itemCount);
+        int qtyW = font.width(qtyStr);
+        int qtyColor = blocked ? 0xFFFF7777 : (affordable ? 0xFF55FFFF : 0xFFAAB2C0);
+        graphics.drawString(font, qtyStr, x + Math.max(5, 20 - qtyW), y + (h - 8) / 2, qtyColor, true);
+
+        // 14x14 scaled item icon (altTxt="" so quantity is NOT duplicated on top of icon)
+        if (!icon.isEmpty()) {
+            float scale = 0.875F;
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.scale(scale, scale, 1.0F);
+            pose.translate((x + 23) / scale, (y + (h - 14) / 2.0F) / scale, -200.0F);
+            DrawerHelper.drawItemStack(graphics, icon, 0, 0, -1, "");
+            pose.popPose();
+        }
+
+        // Right side: favorite star + limit badge + price/gain tag
+        int rightCursor = x + w - 4;
+        if (favorite) {
+            rightCursor -= 8;
+            graphics.blit(STAR_TEX, rightCursor, y + (h - 7) / 2, 0, 0, 7, 7, 7, 7);
+            rightCursor -= 3;
+        }
+        if (!limitHint.isEmpty()) {
+            int lw = font.width(limitHint);
+            rightCursor -= lw;
+            int limColor = blocked ? 0xFFFF6B6B : 0xFF8C96A8;
+            graphics.drawString(font, limitHint, rightCursor, y + (h - 8) / 2, limColor, true);
+            rightCursor -= 5;
+        }
+        int effectivePriceColor = blocked ? 0xFFFF7777 : (affordable ? priceColor : dimColor(priceColor));
+        if (!barterInputIcon.isEmpty()) {
+            int pw = font.width(priceText);
+            rightCursor -= pw;
+            graphics.drawString(font, priceText, rightCursor, y + (h - 8) / 2, effectivePriceColor, true);
+            rightCursor -= 11;
+            float miniScale = 0.625F; // 10x10 icon
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.scale(miniScale, miniScale, 1.0F);
+            pose.translate(rightCursor / miniScale, (y + (h - 10) / 2.0F) / miniScale, -200.0F);
+            DrawerHelper.drawItemStack(graphics, barterInputIcon, 0, 0, -1, "");
+            pose.popPose();
+            rightCursor -= 4;
+        } else if (!priceText.isEmpty()) {
+            int pw = font.width(priceText);
+            rightCursor -= pw;
+            graphics.drawString(font, priceText, rightCursor, y + (h - 8) / 2, effectivePriceColor, true);
+            rightCursor -= 5;
+        }
+
+        // Localized offer title
+        int nameX = x + 40;
+        int maxNameW = Math.max(16, rightCursor - nameX);
+        String clipped = font.width(title) > maxNameW
+                ? font.plainSubstrByWidth(title, maxNameW - 6) + ".."
+                : title;
+        int titleColor = blocked ? 0xFF9AA2B0 : (hovered ? 0xFFFFFFFF : (affordable ? 0xFFF0F4FA : 0xFFB8C0CE));
+        graphics.drawString(font, clipped, nameX, y + (h - 8) / 2, titleColor, true);
+    }
+
+    private static int dimColor(int argb) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = (int) (((argb >>> 16) & 0xFF) * 0.68F);
+        int g = (int) (((argb >>> 8) & 0xFF) * 0.68F);
+        int b = (int) ((argb & 0xFF) * 0.68F);
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (!isActive() || !isMouseOverElement(mouseX, mouseY)) {
+            return false;
+        }
+        if (button == 0) {
+            playButtonClickSound();
+            if (Screen.hasControlDown()) {
+                onToggleFavorite.run();
+            } else {
+                onExchange.accept(Screen.hasShiftDown());
+            }
+            return true;
+        }
+        return false;
+    }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "nekoshop.dev.category.barter",
+  "description": "nekoshop.dev.category.barter.desc",
+  "icon_item": "minecraft:chest",
+  "sort_order": 20,
+  "enabled": true
+}

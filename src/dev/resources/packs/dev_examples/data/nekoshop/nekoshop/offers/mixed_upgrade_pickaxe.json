@@ -1,0 +1,28 @@
+{
+  "category": "nekoshop:general",
+  "name": "nekoshop.dev.offer.mixed_upgrade_pickaxe",
+  "description": "nekoshop.dev.offer.mixed_upgrade_pickaxe.desc",
+  "type": "mixed",
+  "sort_order": 40,
+  "inputs": {
+    "currency": 150,
+    "items": [
+      { "item": "minecraft:iron_pickaxe", "count": 1 }
+    ]
+  },
+  "outputs": {
+    "items": [
+      {
+        "item": "minecraft:diamond_pickaxe",
+        "count": 1,
+        "nbt": "{Enchantments:[{id:\"minecraft:efficiency\",lvl:3s}]}"
+      }
+    ]
+  },
+  "rules": {
+    "max_uses": 1,
+    "limit_scope": "player",
+    "reset_policy": "never",
+    "allow_bulk": false
+  }
+}

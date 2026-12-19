@@ -1,0 +1,25 @@
+{
+  "nekoshop.dev.category.general": "日常补给",
+  "nekoshop.dev.category.general.desc": "使用虚拟货币购买常用物资。",
+  "nekoshop.dev.category.barter": "以物易物",
+  "nekoshop.dev.category.barter.desc": "直接用指定物品或标签物品交换其他物品。",
+  "nekoshop.dev.category.recycle": "物品回收",
+  "nekoshop.dev.category.recycle.desc": "出售背包物品获取虚拟货币。",
+
+  "nekoshop.dev.offer.buy_bread": "新鲜面包礼包",
+  "nekoshop.dev.offer.buy_bread.desc": "个人每日限购 16 次的基础食物补给。",
+  "nekoshop.dev.offer.buy_diamond": "团队限购钻石",
+  "nekoshop.dev.offer.buy_diamond.desc": "团队共享额度且每次购买线性涨价，每 6 小时重置。",
+  "nekoshop.dev.offer.buy_golden_apple": "金苹果（全服限量）",
+  "nekoshop.dev.offer.buy_golden_apple.desc": "全服共享库存，每个 Minecraft 游戏日刷新，单次冷却 5 秒。",
+  "nekoshop.dev.offer.mixed_upgrade_pickaxe": "新手镐具升级",
+  "nekoshop.dev.offer.mixed_upgrade_pickaxe.desc": "永久限购 1 次：铁镐 + 150 NC 升级为效率 III 钻石镐。",
+  "nekoshop.dev.offer.barter_coal_to_iron": "煤炭换铁锭",
+  "nekoshop.dev.offer.barter_coal_to_iron.desc": "支持任意 #minecraft:coals 标签物品（煤炭/木炭）。",
+  "nekoshop.dev.offer.barter_rotten_flesh_to_leather": "腐肉换皮革",
+  "nekoshop.dev.offer.barter_rotten_flesh_to_leather.desc": "首次兑换后 30 分钟滚动重置的个人限购以物易物。",
+  "nekoshop.dev.offer.sell_iron_ingot": "回收铁锭",
+  "nekoshop.dev.offer.sell_iron_ingot.desc": "不限次批量出售铁锭至当前活跃账户。",
+  "nekoshop.dev.offer.sell_emerald": "回收绿宝石（团队日限）",
+  "nekoshop.dev.offer.sell_emerald.desc": "高价值回收条目，全队每日共享 64 次额度。"
+}

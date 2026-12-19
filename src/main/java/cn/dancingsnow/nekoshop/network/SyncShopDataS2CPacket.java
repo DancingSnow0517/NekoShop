@@ -1,0 +1,70 @@
+package cn.dancingsnow.nekoshop.network;
+
+import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
+import cn.dancingsnow.nekoshop.data.ShopCategory;
+import cn.dancingsnow.nekoshop.data.ShopDataManager;
+import cn.dancingsnow.nekoshop.data.ShopOffer;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraftforge.network.NetworkEvent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+public record SyncShopDataS2CPacket(
+        List<PhysicalCoinEntry> datapackCoins,
+        List<ShopCategory> categories,
+        List<ShopOffer> offers
+) {
+    public static SyncShopDataS2CPacket fromCurrentServerData() {
+        ShopDataManager dm = ShopDataManager.get();
+        return new SyncShopDataS2CPacket(
+                dm.getDatapackCoins(),
+                dm.getActiveCategories(),
+                dm.getActiveOffers()
+        );
+    }
+
+    public static void encode(SyncShopDataS2CPacket pkt, FriendlyByteBuf buf) {
+        buf.writeVarInt(pkt.datapackCoins.size());
+        for (PhysicalCoinEntry c : pkt.datapackCoins) {
+            c.toNetwork(buf);
+        }
+        buf.writeVarInt(pkt.categories.size());
+        for (ShopCategory c : pkt.categories) {
+            c.toNetwork(buf);
+        }
+        buf.writeVarInt(pkt.offers.size());
+        for (ShopOffer o : pkt.offers) {
+            o.toNetwork(buf);
+        }
+    }
+
+    public static SyncShopDataS2CPacket decode(FriendlyByteBuf buf) {
+        int coinSize = buf.readVarInt();
+        List<PhysicalCoinEntry> coins = new ArrayList<>(coinSize);
+        for (int i = 0; i < coinSize; i++) {
+            coins.add(PhysicalCoinEntry.fromNetwork(buf));
+        }
+
+        int catSize = buf.readVarInt();
+        List<ShopCategory> categories = new ArrayList<>(catSize);
+        for (int i = 0; i < catSize; i++) {
+            categories.add(ShopCategory.fromNetwork(buf));
+        }
+
+        int offerSize = buf.readVarInt();
+        List<ShopOffer> offers = new ArrayList<>(offerSize);
+        for (int i = 0; i < offerSize; i++) {
+            offers.add(ShopOffer.fromNetwork(buf));
+        }
+
+        return new SyncShopDataS2CPacket(coins, categories, offers);
+    }
+
+    public static void handle(SyncShopDataS2CPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
+        NetworkEvent.Context ctx = ctxSupplier.get();
+        ctx.enqueueWork(() -> ShopDataManager.get().applyClientSync(pkt.datapackCoins, pkt.categories, pkt.offers));
+        ctx.setPacketHandled(true);
+    }
+}

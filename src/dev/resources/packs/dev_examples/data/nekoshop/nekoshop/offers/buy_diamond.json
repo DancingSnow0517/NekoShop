@@ -1,0 +1,28 @@
+{
+  "category": "nekoshop:general",
+  "name": "nekoshop.dev.offer.buy_diamond",
+  "description": "nekoshop.dev.offer.buy_diamond.desc",
+  "type": "buy",
+  "sort_order": 20,
+  "inputs": {
+    "currency": 80
+  },
+  "outputs": {
+    "items": [
+      { "item": "minecraft:diamond", "count": 1 }
+    ]
+  },
+  "rules": {
+    "max_uses": 4,
+    "limit_scope": "team",
+    "reset_policy": "interval",
+    "reset_interval_seconds": 21600,
+    "align_fixed_reset_window": true,
+    "price_scaling": {
+      "mode": "linear",
+      "step": 0.25,
+      "max_multiplier": 3.0
+    },
+    "allow_bulk": true
+  }
+}

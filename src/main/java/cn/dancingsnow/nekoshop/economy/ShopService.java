@@ -1,0 +1,743 @@
+package cn.dancingsnow.nekoshop.economy;
+
+import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.compat.TeamBridge;
+import cn.dancingsnow.nekoshop.data.ItemRequirement;
+import cn.dancingsnow.nekoshop.data.OfferRules;
+import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
+import cn.dancingsnow.nekoshop.data.ShopCategory;
+import cn.dancingsnow.nekoshop.data.ShopDataManager;
+import cn.dancingsnow.nekoshop.data.ShopOffer;
+import net.minecraft.advancements.Advancement;
+import net.minecraft.core.NonNullList;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+
+import javax.annotation.Nullable;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+public final class ShopService {
+
+    public record ActionResult(boolean success, Component message) {
+        public static ActionResult ok(Component msg) {
+            return new ActionResult(true, msg);
+        }
+
+        public static ActionResult fail(Component msg) {
+            return new ActionResult(false, msg);
+        }
+    }
+
+    public record OfferRuntimeState(
+            boolean unlocked,
+            String lockReasonKey,
+            int usedCount,
+            int maxUses,
+            long secondsUntilReset,
+            long cooldownRemainingSec,
+            boolean effectiveTeamScope,
+            boolean accountAllowed,
+            long nextCurrencyCost
+    ) {
+        public boolean hasLimit() {
+            return maxUses > 0;
+        }
+
+        public int remainingUses() {
+            return hasLimit() ? Math.max(0, maxUses - usedCount) : Integer.MAX_VALUE;
+        }
+
+        public boolean isSoldOut() {
+            return hasLimit() && usedCount >= maxUses;
+        }
+    }
+
+    private ShopService() {
+    }
+
+    public static String buildLimitStorageKey(ShopOffer offer, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
+        OfferRules.LimitScope scope = offer.rules().limitScope();
+        String scopePart = switch (scope) {
+            case GLOBAL -> "GLOBAL";
+            case TEAM -> teamInfo != null ? "TEAM:" + teamInfo.teamId() : "PLAYER:" + player.getUUID();
+            case PLAYER, NONE -> "PLAYER:" + player.getUUID();
+        };
+        return offer.id() + "|" + scopePart;
+    }
+
+    public static OfferRuntimeState evaluateOfferState(ServerPlayer player,
+                                                       ShopOffer offer,
+                                                       AccountType activeAccount,
+                                                       @Nullable TeamBridge.TeamInfo teamInfo) {
+        MinecraftServer server = player.server;
+        ShopSavedData data = ShopSavedData.get(server);
+        OfferRules rules = offer.rules();
+
+        ShopCategory cat = ShopDataManager.get().getCategory(offer.categoryId());
+        String lockKey = "";
+        if (cat != null) {
+            lockKey = checkUnlock(player, cat.requiredAdvancement(), cat.minPermissionLevel(), List.of());
+        }
+        if (lockKey.isEmpty()) {
+            lockKey = checkUnlock(player, rules.requiredAdvancement(), rules.minPermissionLevel(), rules.allowedDimensions());
+        }
+        boolean unlocked = lockKey.isEmpty();
+
+        boolean accountAllowed = switch (rules.accountPolicy()) {
+            case ANY -> activeAccount == AccountType.PERSONAL || teamInfo != null;
+            case PERSONAL_ONLY -> activeAccount == AccountType.PERSONAL;
+            case TEAM_ONLY -> activeAccount == AccountType.TEAM && teamInfo != null;
+        };
+
+        long nowSec = Instant.now().getEpochSecond();
+        long worldDayTime = server.overworld().getDayTime();
+        long currentMcDay = worldDayTime / 24000L;
+
+        String limitKey = buildLimitStorageKey(offer, player, teamInfo);
+        LimitRecord record = data.getLimitRecord(limitKey);
+        int used = 0;
+        long secUntilReset = -1L;
+        long cooldownRem = 0L;
+
+        if (record != null) {
+            used = isResetExpired(rules, record, nowSec, currentMcDay) ? 0 : record.getUsedCount();
+            if (rules.cooldownSeconds() > 0L && record.getLastUsedEpochSec() > 0L) {
+                long elapsed = nowSec - record.getLastUsedEpochSec();
+                if (elapsed < rules.cooldownSeconds()) {
+                    cooldownRem = rules.cooldownSeconds() - elapsed;
+                }
+            }
+        }
+        if (rules.hasUsageLimit()) {
+            secUntilReset = computeSecondsUntilReset(rules, record, used, nowSec, worldDayTime);
+        }
+
+        boolean effectiveTeamScope = rules.limitScope() == OfferRules.LimitScope.TEAM && teamInfo != null;
+        long nextCost = offer.currencyInput() > 0L
+                ? rules.priceScaling().computeSingleCost(offer.currencyInput(), used)
+                : 0L;
+
+        return new OfferRuntimeState(
+                unlocked,
+                lockKey,
+                used,
+                rules.hasUsageLimit() ? rules.maxUses() : 0,
+                secUntilReset,
+                cooldownRem,
+                effectiveTeamScope,
+                accountAllowed,
+                nextCost
+        );
+    }
+
+    private static String checkUnlock(ServerPlayer player,
+                                      @Nullable ResourceLocation reqAdv,
+                                      int minPerm,
+                                      List<ResourceLocation> allowedDims) {
+        if (minPerm > 0 && !player.hasPermissions(minPerm)) {
+            return "nekoshop.lock.permission";
+        }
+        if (reqAdv != null) {
+            Advancement adv = player.server.getAdvancements().getAdvancement(reqAdv);
+            if (adv == null || !player.getAdvancements().getOrStartProgress(adv).isDone()) {
+                return "nekoshop.lock.advancement";
+            }
+        }
+        if (!allowedDims.isEmpty()) {
+            ResourceLocation dim = player.level().dimension().location();
+            if (!allowedDims.contains(dim)) {
+                return "nekoshop.lock.dimension";
+            }
+        }
+        return "";
+    }
+
+    private static boolean isResetExpired(OfferRules rules, LimitRecord rec, long nowSec, long currentMcDay) {
+        if (rec.getUsedCount() <= 0) {
+            return false;
+        }
+        return switch (rules.resetPolicy()) {
+            case NEVER -> false;
+            case INTERVAL -> {
+                long interval = Math.max(1L, rules.resetIntervalSeconds());
+                if (rules.alignFixedResetWindow()) {
+                    long currentBucketStart = (nowSec / interval) * interval;
+                    yield rec.getWindowStartEpochSec() != currentBucketStart;
+                } else {
+                    yield nowSec >= rec.getWindowStartEpochSec() + interval;
+                }
+            }
+            case DAILY -> rec.getWindowStartEpochSec() != startOfTodayEpochSec();
+            case WEEKLY -> rec.getWindowStartEpochSec() != startOfWeekEpochSec();
+            case MONTHLY -> rec.getWindowStartEpochSec() != startOfMonthEpochSec();
+            case MC_DAY -> {
+                int step = Math.max(1, rules.mcDayInterval());
+                long bucketStart = (currentMcDay / step) * step;
+                yield rec.getWindowStartMcDay() != bucketStart;
+            }
+        };
+    }
+
+    private static long computeSecondsUntilReset(OfferRules rules,
+                                                 @Nullable LimitRecord rec,
+                                                 int effectiveUsed,
+                                                 long nowSec,
+                                                 long worldDayTime) {
+        return switch (rules.resetPolicy()) {
+            case NEVER -> -1L;
+            case INTERVAL -> {
+                long interval = Math.max(1L, rules.resetIntervalSeconds());
+                if (rules.alignFixedResetWindow()) {
+                    long nextWindow = ((nowSec / interval) + 1L) * interval;
+                    yield Math.max(0L, nextWindow - nowSec);
+                } else if (rec != null && effectiveUsed > 0) {
+                    yield Math.max(0L, (rec.getWindowStartEpochSec() + interval) - nowSec);
+                } else {
+                    yield interval;
+                }
+            }
+            case DAILY -> Math.max(0L, startOfTomorrowEpochSec() - nowSec);
+            case WEEKLY -> Math.max(0L, startOfNextWeekEpochSec() - nowSec);
+            case MONTHLY -> Math.max(0L, startOfNextMonthEpochSec() - nowSec);
+            case MC_DAY -> {
+                int step = Math.max(1, rules.mcDayInterval());
+                long currentMcDay = worldDayTime / 24000L;
+                long nextResetDay = ((currentMcDay / step) + 1L) * step;
+                long remainingTicks = Math.max(0L, nextResetDay * 24000L - worldDayTime);
+                yield remainingTicks / 20L;
+            }
+        };
+    }
+
+    private static long startOfTodayEpochSec() {
+        ZoneId zone = ZoneId.systemDefault();
+        return LocalDate.now(zone).atStartOfDay(zone).toEpochSecond();
+    }
+
+    private static long startOfTomorrowEpochSec() {
+        ZoneId zone = ZoneId.systemDefault();
+        return LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toEpochSecond();
+    }
+
+    private static long startOfWeekEpochSec() {
+        ZoneId zone = ZoneId.systemDefault();
+        return LocalDate.now(zone).with(DayOfWeek.MONDAY).atStartOfDay(zone).toEpochSecond();
+    }
+
+    private static long startOfNextWeekEpochSec() {
+        ZoneId zone = ZoneId.systemDefault();
+        return LocalDate.now(zone).with(DayOfWeek.MONDAY).plusWeeks(1).atStartOfDay(zone).toEpochSecond();
+    }
+
+    private static long startOfMonthEpochSec() {
+        ZoneId zone = ZoneId.systemDefault();
+        return LocalDate.now(zone).withDayOfMonth(1).atStartOfDay(zone).toEpochSecond();
+    }
+
+    private static long startOfNextMonthEpochSec() {
+        ZoneId zone = ZoneId.systemDefault();
+        return LocalDate.now(zone).withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toEpochSecond();
+    }
+
+    private static void refreshRecordWindowForWrite(OfferRules rules, LimitRecord rec, long nowSec, long currentMcDay) {
+        if (isResetExpired(rules, rec, nowSec, currentMcDay)) {
+            rec.setUsedCount(0);
+        }
+        switch (rules.resetPolicy()) {
+            case INTERVAL -> {
+                long interval = Math.max(1L, rules.resetIntervalSeconds());
+                if (rules.alignFixedResetWindow()) {
+                    rec.setWindowStartEpochSec((nowSec / interval) * interval);
+                } else if (rec.getUsedCount() == 0) {
+                    rec.setWindowStartEpochSec(nowSec);
+                }
+            }
+            case DAILY -> rec.setWindowStartEpochSec(startOfTodayEpochSec());
+            case WEEKLY -> rec.setWindowStartEpochSec(startOfWeekEpochSec());
+            case MONTHLY -> rec.setWindowStartEpochSec(startOfMonthEpochSec());
+            case MC_DAY -> {
+                int step = Math.max(1, rules.mcDayInterval());
+                rec.setWindowStartMcDay((currentMcDay / step) * step);
+            }
+            case NEVER -> {
+            }
+        }
+    }
+
+    public static ActionResult executeOffer(ServerPlayer player,
+                                            ResourceLocation offerId,
+                                            AccountType accountType,
+                                            int requestedQuantity) {
+        ShopOffer offer = ShopDataManager.get().getOffer(offerId);
+        if (offer == null || !offer.enabled()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.offer_not_found"));
+        }
+
+        OfferRules rules = offer.rules();
+        int quantity = rules.allowBulk()
+                ? Math.max(1, Math.min(requestedQuantity, rules.maxPerTransaction()))
+                : 1;
+
+        MinecraftServer server = player.server;
+        ShopSavedData data = ShopSavedData.get(server);
+        data.ensureInitialBalance(player.getUUID());
+
+        Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+        TeamBridge.TeamInfo teamInfo = optTeam.orElse(null);
+
+        OfferRuntimeState state = evaluateOfferState(player, offer, accountType, teamInfo);
+        if (!state.unlocked()) {
+            return ActionResult.fail(Component.translatable(state.lockReasonKey()));
+        }
+        if (!state.accountAllowed()) {
+            if (rules.accountPolicy() == OfferRules.AccountPolicy.TEAM_ONLY) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.team_account_required"));
+            }
+            if (rules.accountPolicy() == OfferRules.AccountPolicy.PERSONAL_ONLY) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.personal_account_required"));
+            }
+            return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+        }
+        if (accountType == AccountType.TEAM && teamInfo == null) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+        }
+        if (state.cooldownRemainingSec() > 0L) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.cooldown", state.cooldownRemainingSec()));
+        }
+        if (state.hasLimit() && state.remainingUses() < quantity) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.limit_reached", state.remainingUses()));
+        }
+
+        AccountKey accountKey = accountType == AccountType.TEAM
+                ? AccountKey.team(teamInfo.teamId())
+                : AccountKey.personal(player.getUUID());
+
+        // 1. Validate currency input (with price scaling)
+        long totalCurrencyCost = 0L;
+        if (offer.currencyInput() > 0L) {
+            try {
+                totalCurrencyCost = rules.priceScaling().computeTotalCost(offer.currencyInput(), state.usedCount(), quantity);
+            } catch (ArithmeticException overflow) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.amount_overflow"));
+            }
+            if (data.getBalance(accountKey) < totalCurrencyCost) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
+                        NekoShopConfig.formatCurrency(totalCurrencyCost)));
+            }
+        }
+
+        // 2. Plan item input deductions atomically
+        Inventory inv = player.getInventory();
+        int[] reserved = new int[36];
+        for (ItemRequirement req : offer.itemInputs()) {
+            long neededLong = (long) req.count() * quantity;
+            if (neededLong > Integer.MAX_VALUE) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_items", req.getShortLabel()));
+            }
+            int needed = (int) neededLong;
+            for (int slot = 0; slot < 36 && needed > 0; slot++) {
+                ItemStack stack = inv.getItem(slot);
+                int available = stack.getCount() - reserved[slot];
+                if (available > 0 && req.matches(stack)) {
+                    int take = Math.min(available, needed);
+                    reserved[slot] += take;
+                    needed -= take;
+                }
+            }
+            if (needed > 0) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_items", req.getShortLabel()));
+            }
+        }
+
+        // 3. Build output item stacks and verify inventory space
+        List<ItemStack> rewardStacks = new ArrayList<>();
+        for (ShopOffer.ItemReward reward : offer.itemOutputs()) {
+            rewardStacks.addAll(reward.createStacks(quantity));
+        }
+        if (!rules.dropOverflow() && !rewardStacks.isEmpty()) {
+            if (!canFitAllStacksAfterRemoval(inv, reserved, rewardStacks)) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.inventory_full"));
+            }
+        }
+
+        // 4. Commit atomically
+        if (totalCurrencyCost > 0L) {
+            data.subtractBalance(accountKey, totalCurrencyCost);
+        }
+        for (int slot = 0; slot < 36; slot++) {
+            if (reserved[slot] > 0) {
+                inv.getItem(slot).shrink(reserved[slot]);
+                if (inv.getItem(slot).isEmpty()) {
+                    inv.setItem(slot, ItemStack.EMPTY);
+                }
+            }
+        }
+        if (offer.currencyOutput() > 0L) {
+            long rewardAmount;
+            try {
+                rewardAmount = Math.multiplyExact(offer.currencyOutput(), (long) quantity);
+            } catch (ArithmeticException ex) {
+                rewardAmount = NekoShopConfig.getMaxBalance();
+            }
+            data.addBalance(accountKey, rewardAmount);
+        }
+        for (ItemStack rewardStack : rewardStacks) {
+            giveOrDrop(player, rewardStack);
+        }
+
+        // 5. Update limit / cooldown record
+        if (rules.hasUsageLimit() || rules.cooldownSeconds() > 0L) {
+            long nowSec = Instant.now().getEpochSecond();
+            long currentMcDay = server.overworld().getDayTime() / 24000L;
+            String limitKey = buildLimitStorageKey(offer, player, teamInfo);
+            LimitRecord rec = data.getOrCreateLimitRecord(limitKey);
+            refreshRecordWindowForWrite(rules, rec, nowSec, currentMcDay);
+            if (rules.hasUsageLimit()) {
+                rec.setUsedCount(rec.getUsedCount() + quantity);
+            }
+            rec.setLastUsedEpochSec(nowSec);
+            data.touchLimitRecord();
+        }
+
+        player.inventoryMenu.broadcastChanges();
+        return ActionResult.ok(Component.translatable("nekoshop.msg.trade_success", offer.getResolvedTitleComponent(), quantity));
+    }
+
+    public static ActionResult withdrawCoin(ServerPlayer player,
+                                            AccountType accountType,
+                                            int coinIndex,
+                                            int count) {
+        if (count <= 0) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.invalid_amount"));
+        }
+        List<PhysicalCoinEntry> coins = ShopDataManager.get().getPhysicalCoins();
+        if (coinIndex < 0 || coinIndex >= coins.size()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.invalid_coin_item"));
+        }
+        PhysicalCoinEntry coin = coins.get(coinIndex);
+        if (!coin.allowWithdraw()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.withdraw_disabled"));
+        }
+
+        AccountKey accountKey;
+        if (accountType == AccountType.TEAM) {
+            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            if (optTeam.isEmpty()) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+            }
+            if (!optTeam.get().canWithdraw()) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
+            }
+            accountKey = AccountKey.team(optTeam.get().teamId());
+        } else {
+            accountKey = AccountKey.personal(player.getUUID());
+        }
+
+        int clampedCount = Math.min(count, 2304);
+        long baseCost;
+        try {
+            baseCost = Math.multiplyExact(coin.value(), (long) clampedCount);
+        } catch (ArithmeticException ex) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.amount_overflow"));
+        }
+        long tax = (long) Math.ceil(baseCost * NekoShopConfig.getWithdrawTaxRate());
+        long totalCost = baseCost + tax;
+
+        ShopSavedData data = ShopSavedData.get(player.server);
+        data.ensureInitialBalance(player.getUUID());
+        if (data.getBalance(accountKey) < totalCost) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
+                    NekoShopConfig.formatCurrency(totalCost)));
+        }
+
+        List<ItemStack> stacks = buildStacksForCoin(coin, clampedCount);
+        if (stacks.isEmpty()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.invalid_coin_item"));
+        }
+        if (!canFitAllStacksAfterRemoval(player.getInventory(), new int[36], stacks)) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.inventory_full"));
+        }
+
+        data.subtractBalance(accountKey, totalCost);
+        for (ItemStack s : stacks) {
+            giveOrDrop(player, s);
+        }
+        player.inventoryMenu.broadcastChanges();
+        return ActionResult.ok(Component.translatable("nekoshop.msg.withdraw_success",
+                NekoShopConfig.formatCurrency(baseCost)));
+    }
+
+    public static ActionResult withdrawSmartAmount(ServerPlayer player,
+                                                   AccountType accountType,
+                                                   long desiredAmount) {
+        if (desiredAmount <= 0L) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.invalid_amount"));
+        }
+        List<PhysicalCoinEntry> coins = ShopDataManager.get().getWithdrawableCoinsDescending();
+        if (coins.isEmpty()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.withdraw_disabled"));
+        }
+
+        AccountKey accountKey;
+        if (accountType == AccountType.TEAM) {
+            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            if (optTeam.isEmpty()) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+            }
+            if (!optTeam.get().canWithdraw()) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
+            }
+            accountKey = AccountKey.team(optTeam.get().teamId());
+        } else {
+            accountKey = AccountKey.personal(player.getUUID());
+        }
+
+        long remaining = desiredAmount;
+        long actualValue = 0L;
+        List<ItemStack> stacks = new ArrayList<>();
+        for (PhysicalCoinEntry coin : coins) {
+            if (remaining >= coin.value()) {
+                long num = Math.min(remaining / coin.value(), 2304L);
+                if (num > 0L) {
+                    stacks.addAll(buildStacksForCoin(coin, (int) num));
+                    long val = num * coin.value();
+                    actualValue += val;
+                    remaining -= val;
+                }
+            }
+        }
+        if (actualValue <= 0L || stacks.isEmpty()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.amount_too_small"));
+        }
+
+        long tax = (long) Math.ceil(actualValue * NekoShopConfig.getWithdrawTaxRate());
+        long totalCost = actualValue + tax;
+
+        ShopSavedData data = ShopSavedData.get(player.server);
+        data.ensureInitialBalance(player.getUUID());
+        if (data.getBalance(accountKey) < totalCost) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
+                    NekoShopConfig.formatCurrency(totalCost)));
+        }
+        if (!canFitAllStacksAfterRemoval(player.getInventory(), new int[36], stacks)) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.inventory_full"));
+        }
+
+        data.subtractBalance(accountKey, totalCost);
+        for (ItemStack s : stacks) {
+            giveOrDrop(player, s);
+        }
+        player.inventoryMenu.broadcastChanges();
+        return ActionResult.ok(Component.translatable("nekoshop.msg.withdraw_success",
+                NekoShopConfig.formatCurrency(actualValue)));
+    }
+
+    public static ActionResult depositSingleStack(ServerPlayer player, AccountType accountType, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.no_coin_in_slot"));
+        }
+        PhysicalCoinEntry match = ShopDataManager.get().findPhysicalCoin(stack);
+        if (match == null || !match.allowDeposit()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.not_a_coin"));
+        }
+
+        AccountKey accountKey;
+        if (accountType == AccountType.TEAM) {
+            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            if (optTeam.isEmpty()) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+            }
+            accountKey = AccountKey.team(optTeam.get().teamId());
+        } else {
+            accountKey = AccountKey.personal(player.getUUID());
+        }
+
+        long gross = match.value() * stack.getCount();
+        long tax = (long) Math.floor(gross * NekoShopConfig.getDepositTaxRate());
+        long net = Math.max(1L, gross - tax);
+
+        ShopSavedData data = ShopSavedData.get(player.server);
+        data.ensureInitialBalance(player.getUUID());
+        long added = data.addBalance(accountKey, net);
+        if (added <= 0L) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
+        }
+        stack.setCount(0);
+        return ActionResult.ok(Component.translatable("nekoshop.msg.deposit_success",
+                NekoShopConfig.formatCurrency(added)));
+    }
+
+    public static ActionResult depositAllFromInventory(ServerPlayer player, AccountType accountType) {
+        AccountKey accountKey;
+        if (accountType == AccountType.TEAM) {
+            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            if (optTeam.isEmpty()) {
+                return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+            }
+            accountKey = AccountKey.team(optTeam.get().teamId());
+        } else {
+            accountKey = AccountKey.personal(player.getUUID());
+        }
+
+        ShopSavedData data = ShopSavedData.get(player.server);
+        data.ensureInitialBalance(player.getUUID());
+
+        Inventory inv = player.getInventory();
+        long totalAdded = 0L;
+
+        for (int slot = 0; slot < 36; slot++) {
+            ItemStack stack = inv.getItem(slot);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            PhysicalCoinEntry match = ShopDataManager.get().findPhysicalCoin(stack);
+            if (match == null || !match.allowDeposit()) {
+                continue;
+            }
+            long gross = match.value() * stack.getCount();
+            long tax = (long) Math.floor(gross * NekoShopConfig.getDepositTaxRate());
+            long net = Math.max(1L, gross - tax);
+            long added = data.addBalance(accountKey, net);
+            if (added > 0L) {
+                inv.setItem(slot, ItemStack.EMPTY);
+                totalAdded += added;
+            }
+        }
+
+        if (totalAdded <= 0L) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.no_coins_in_inventory"));
+        }
+        player.inventoryMenu.broadcastChanges();
+        return ActionResult.ok(Component.translatable("nekoshop.msg.deposit_success",
+                NekoShopConfig.formatCurrency(totalAdded)));
+    }
+
+    public static ActionResult transferBetweenAccounts(ServerPlayer player,
+                                                       boolean personalToTeam,
+                                                       long amount) {
+        if (amount <= 0L) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.invalid_amount"));
+        }
+        Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+        if (optTeam.isEmpty()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
+        }
+        TeamBridge.TeamInfo team = optTeam.get();
+        if (!personalToTeam && !team.canWithdraw()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
+        }
+
+        AccountKey from = personalToTeam ? AccountKey.personal(player.getUUID()) : AccountKey.team(team.teamId());
+        AccountKey to = personalToTeam ? AccountKey.team(team.teamId()) : AccountKey.personal(player.getUUID());
+
+        ShopSavedData data = ShopSavedData.get(player.server);
+        data.ensureInitialBalance(player.getUUID());
+
+        if (data.getBalance(from) < amount) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
+                    NekoShopConfig.formatCurrency(amount)));
+        }
+        if (data.getBalance(to) + amount > NekoShopConfig.getMaxBalance()) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
+        }
+
+        data.subtractBalance(from, amount);
+        data.addBalance(to, amount);
+        return ActionResult.ok(Component.translatable(
+                personalToTeam ? "nekoshop.msg.transfer_to_team_ok" : "nekoshop.msg.transfer_to_personal_ok",
+                NekoShopConfig.formatCurrency(amount)
+        ));
+    }
+
+    public static int countMatchingItems(Inventory inv, ItemRequirement req) {
+        int total = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = inv.getItem(i);
+            if (!s.isEmpty() && req.matches(s)) {
+                total += s.getCount();
+            }
+        }
+        return total;
+    }
+
+    private static List<ItemStack> buildStacksForCoin(PhysicalCoinEntry coin, int totalCount) {
+        ItemStack template = coin.createStack(1);
+        if (template.isEmpty()) {
+            return List.of();
+        }
+        int maxStack = Math.max(1, template.getMaxStackSize());
+        List<ItemStack> result = new ArrayList<>();
+        int rem = totalCount;
+        while (rem > 0) {
+            int take = Math.min(maxStack, rem);
+            ItemStack s = template.copy();
+            s.setCount(take);
+            result.add(s);
+            rem -= take;
+        }
+        return result;
+    }
+
+    private static boolean canFitAllStacksAfterRemoval(Inventory inv, int[] reserved, List<ItemStack> toInsert) {
+        NonNullList<ItemStack> sim = NonNullList.withSize(36, ItemStack.EMPTY);
+        for (int i = 0; i < 36; i++) {
+            ItemStack cur = inv.getItem(i);
+            if (!cur.isEmpty()) {
+                int left = cur.getCount() - reserved[i];
+                if (left > 0) {
+                    ItemStack copy = cur.copy();
+                    copy.setCount(left);
+                    sim.set(i, copy);
+                }
+            }
+        }
+        for (ItemStack raw : toInsert) {
+            if (raw.isEmpty()) {
+                continue;
+            }
+            ItemStack inserting = raw.copy();
+            int maxStack = inserting.getMaxStackSize();
+            for (int i = 0; i < 36 && !inserting.isEmpty(); i++) {
+                ItemStack slotStack = sim.get(i);
+                if (!slotStack.isEmpty() && ItemStack.isSameItemSameTags(slotStack, inserting) && slotStack.getCount() < maxStack) {
+                    int add = Math.min(maxStack - slotStack.getCount(), inserting.getCount());
+                    slotStack.grow(add);
+                    inserting.shrink(add);
+                }
+            }
+            for (int i = 0; i < 36 && !inserting.isEmpty(); i++) {
+                if (sim.get(i).isEmpty()) {
+                    int add = Math.min(maxStack, inserting.getCount());
+                    ItemStack placed = inserting.copy();
+                    placed.setCount(add);
+                    sim.set(i, placed);
+                    inserting.shrink(add);
+                }
+            }
+            if (!inserting.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public static void giveOrDrop(ServerPlayer player, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return;
+        }
+        ItemStack copy = stack.copy();
+        if (!player.getInventory().add(copy) && !copy.isEmpty()) {
+            player.drop(copy, false);
+        }
+    }
+}

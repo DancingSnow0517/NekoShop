@@ -1,0 +1,25 @@
+{
+  "nekoshop.dev.category.general": "Supplies",
+  "nekoshop.dev.category.general.desc": "Purchase items using virtual currency.",
+  "nekoshop.dev.category.barter": "Barter",
+  "nekoshop.dev.category.barter.desc": "Exchange items directly for other items.",
+  "nekoshop.dev.category.recycle": "Recycle",
+  "nekoshop.dev.category.recycle.desc": "Sell items to earn virtual currency.",
+
+  "nekoshop.dev.offer.buy_bread": "Fresh Bread Pack",
+  "nekoshop.dev.offer.buy_bread.desc": "Daily limited bread bundle for personal exploration.",
+  "nekoshop.dev.offer.buy_diamond": "Team Diamond Quota",
+  "nekoshop.dev.offer.buy_diamond.desc": "Team-shared diamond supply with scaling price per purchase. Resets every 6 hours.",
+  "nekoshop.dev.offer.buy_golden_apple": "Golden Apple (Global Stock)",
+  "nekoshop.dev.offer.buy_golden_apple.desc": "Server-wide limited stock that refreshes every Minecraft day.",
+  "nekoshop.dev.offer.mixed_upgrade_pickaxe": "Starter Upgrade Pickaxe",
+  "nekoshop.dev.offer.mixed_upgrade_pickaxe.desc": "One-time upgrade: trade an Iron Pickaxe + 150 NC for an Efficiency III Diamond Pickaxe.",
+  "nekoshop.dev.offer.barter_coal_to_iron": "Coal to Iron Ingot",
+  "nekoshop.dev.offer.barter_coal_to_iron.desc": "Accepts any coal or charcoal via #minecraft:coals tag.",
+  "nekoshop.dev.offer.barter_rotten_flesh_to_leather": "Rotten Flesh to Leather",
+  "nekoshop.dev.offer.barter_rotten_flesh_to_leather.desc": "Trade monster drops for leather. Resets 30 minutes after first use.",
+  "nekoshop.dev.offer.sell_iron_ingot": "Sell Iron Ingots",
+  "nekoshop.dev.offer.sell_iron_ingot.desc": "Sell iron ingots directly into your active virtual currency account.",
+  "nekoshop.dev.offer.sell_emerald": "Sell Emeralds (Team Daily)",
+  "nekoshop.dev.offer.sell_emerald.desc": "High-value emerald recycling with a team-shared daily quota."
+}

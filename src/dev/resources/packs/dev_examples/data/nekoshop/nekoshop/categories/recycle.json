@@ -1,0 +1,7 @@
+{
+  "name": "nekoshop.dev.category.recycle",
+  "description": "nekoshop.dev.category.recycle.desc",
+  "icon_item": "minecraft:emerald",
+  "sort_order": 30,
+  "enabled": true
+}

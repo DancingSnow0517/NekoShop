@@ -1,0 +1,21 @@
+{
+  "category": "nekoshop:recycle",
+  "name": "nekoshop.dev.offer.sell_emerald",
+  "description": "nekoshop.dev.offer.sell_emerald.desc",
+  "type": "sell",
+  "sort_order": 20,
+  "inputs": {
+    "items": [
+      { "item": "minecraft:emerald", "count": 1 }
+    ]
+  },
+  "outputs": {
+    "currency": 25
+  },
+  "rules": {
+    "max_uses": 64,
+    "limit_scope": "team",
+    "reset_policy": "daily",
+    "allow_bulk": true
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "nekoshop.dev.category.general",
+  "description": "nekoshop.dev.category.general.desc",
+  "icon_item": "minecraft:diamond",
+  "sort_order": 10,
+  "enabled": true
+}

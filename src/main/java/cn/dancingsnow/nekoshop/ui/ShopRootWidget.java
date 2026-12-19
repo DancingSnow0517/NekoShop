@@ -1,0 +1,1529 @@
+package cn.dancingsnow.nekoshop.ui;
+
+import cn.dancingsnow.nekoshop.NekoShop;
+import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.compat.TeamBridge;
+import cn.dancingsnow.nekoshop.data.ItemRequirement;
+import cn.dancingsnow.nekoshop.data.OfferRules;
+import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
+import cn.dancingsnow.nekoshop.data.ShopCategory;
+import cn.dancingsnow.nekoshop.data.ShopDataManager;
+import cn.dancingsnow.nekoshop.data.ShopOffer;
+import cn.dancingsnow.nekoshop.economy.AccountKey;
+import cn.dancingsnow.nekoshop.economy.AccountType;
+import cn.dancingsnow.nekoshop.economy.ShopSavedData;
+import cn.dancingsnow.nekoshop.economy.ShopService;
+import cn.dancingsnow.nekoshop.registry.ModItems;
+import com.lowdragmc.lowdraglib.gui.texture.ColorBorderTexture;
+import com.lowdragmc.lowdraglib.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib.gui.texture.GuiTextureGroup;
+import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib.gui.texture.ItemStackTexture;
+import com.lowdragmc.lowdraglib.gui.texture.ResourceTexture;
+import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
+import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
+import com.lowdragmc.lowdraglib.gui.widget.DraggableScrollableWidgetGroup;
+import com.lowdragmc.lowdraglib.gui.widget.ImageWidget;
+import com.lowdragmc.lowdraglib.gui.widget.LabelWidget;
+import com.lowdragmc.lowdraglib.gui.widget.TextFieldWidget;
+import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.api.distmarker.OnlyIn;
+import org.lwjgl.glfw.GLFW;
+
+import javax.annotation.Nullable;
+import java.text.Collator;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+public class ShopRootWidget extends WidgetGroup {
+    public static final int GUI_WIDTH = 360;
+    public static final int GUI_HEIGHT = 220;
+
+    // Server -> Client update IDs
+    private static final int UPDATE_STATE = 100;
+    private static final int UPDATE_TOAST = 101;
+
+    // Client -> Server action IDs
+    private static final int ACTION_SET_ACCOUNT = 200;
+    private static final int ACTION_EXECUTE_OFFER = 201;
+    private static final int ACTION_WITHDRAW_COIN = 202;
+    private static final int ACTION_WITHDRAW_SMART = 203;
+    private static final int ACTION_DEPOSIT_ALL = 204;
+    private static final int ACTION_TRANSFER = 205;
+    private static final int ACTION_TOGGLE_FAVORITE = 206;
+
+    // Unified Airy Translucent-Black Glass Theme Palette
+    private static final int COL_SHELL_BG = 0x6806080C;
+    private static final int COL_SHELL_BORDER = 0x88525B6D;
+    private static final int COL_PANEL_BG = 0x38080B10;
+    private static final int COL_PANEL_BORDER = 0x44FFFFFF;
+    private static final int COL_INPUT_BG = 0x5506080C;
+    private static final int COL_BTN_BG = 0x58141822;
+    private static final int COL_BTN_HOVER = 0x38FFFFFF;
+    private static final int COL_BTN_BORDER = 0x66586276;
+    private static final int COL_SCROLL_TRACK = 0x3306080C;
+    private static final int COL_SCROLL_THUMB = 0x88788296;
+    private static final int COL_MODAL_BACKDROP = 0x66040508;
+    private static final int COL_MODAL_BG = 0xA80A0D14;
+    private static final int COL_MODAL_BORDER = 0xAA6E788C;
+
+    private static final int COL_TEXT_MAIN = 0xFFF2F6FC;
+    private static final int COL_TEXT_DIM = 0xFFA6B0C2;
+    private static final int COL_AQUA = 0xFF55FFFF;
+    private static final int COL_GOLD = 0xFFFFD54F;
+    private static final int COL_RED = 0xFFFF5555;
+
+    // Icon textures
+    private static final ResourceTexture ICON_PERSONAL = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/account_personal.png");
+    private static final ResourceTexture ICON_TEAM = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/account_team.png");
+    private static final ResourceTexture ICON_VIEW_LIST = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/view_list.png");
+    private static final ResourceTexture ICON_VIEW_CARD = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/view_card.png");
+    private static final ResourceTexture ICON_SORT_SMART = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/sort_smart.png");
+    private static final ResourceTexture ICON_SORT_NAME = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/sort_name.png");
+
+    private enum DisplayMode {
+        LIST,
+        CARD
+    }
+
+    private enum SortMode {
+        SMART,
+        NAME
+    }
+
+    private final Player player;
+
+    // Synced state (server -> client)
+    private AccountType activeAccount = AccountType.PERSONAL;
+    private boolean teamFeatureEnabled = false;
+    private boolean hasTeam = false;
+    private String teamName = "";
+    private boolean canTeamWithdraw = false;
+    private long personalBalance = 0L;
+    private long teamBalance = 0L;
+    private final Set<ResourceLocation> favorites = new LinkedHashSet<>();
+    private final Map<ResourceLocation, ShopService.OfferRuntimeState> offerStates = new LinkedHashMap<>();
+
+    // Server change tracking
+    private int serverSyncTick = 0;
+    private int lastSyncedHash = 0;
+    private boolean forceNextSync = true;
+
+    // Client UI state
+    @Nullable
+    private ResourceLocation selectedCategoryId = null;
+    private DisplayMode displayMode = DisplayMode.LIST;
+    private SortMode sortMode = SortMode.SMART;
+    private String searchQuery = "";
+    private boolean withdrawModalOpen = false;
+    private long smartWithdrawAmount = 100L;
+    private long transferAmount = 10L;
+    private int lastDatapackRevision = -1;
+
+    // Floating toast notification
+    private String toastText = "";
+    private boolean toastSuccess = true;
+    private long toastExpireMs = 0L;
+
+    // Main UI widgets
+    private DraggableScrollableWidgetGroup categoryListWidget;
+    private DraggableScrollableWidgetGroup offerListWidget;
+    private TextFieldWidget searchField;
+    private ButtonWidget personalAccountBtn;
+    private ButtonWidget teamAccountBtn;
+    private ButtonWidget balanceClickBtn;
+    private ButtonWidget sortModeBtn;
+    private ButtonWidget viewModeBtn;
+
+    // Withdraw / Balance sub-panel overlay
+    private WidgetGroup withdrawModalBackdrop;
+    private WidgetGroup withdrawModalContent;
+    private TextFieldWidget smartWithdrawField;
+    private TextFieldWidget transferField;
+
+    public ShopRootWidget(Player player) {
+        super(0, 0, GUI_WIDTH, GUI_HEIGHT);
+        this.player = player;
+
+        setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_SHELL_BG),
+                new ColorBorderTexture(1, COL_SHELL_BORDER)
+        ));
+
+        buildMainLayout();
+        buildWithdrawModal();
+    }
+
+    private void buildMainLayout() {
+        // ===== LEFT TOP: CATEGORIES PANEL (x=6, y=6, w=84, h=164) =====
+        WidgetGroup catFrame = new WidgetGroup(6, 6, 84, 164);
+        catFrame.setClientSideWidget();
+        catFrame.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_PANEL_BG),
+                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        ));
+        addWidget(catFrame);
+
+        categoryListWidget = new DraggableScrollableWidgetGroup(8, 8, 80, 160);
+        categoryListWidget.setClientSideWidget();
+        categoryListWidget.setYScrollBarWidth(3);
+        categoryListWidget.setYBarStyle(new ColorRectTexture(COL_SCROLL_TRACK), new ColorRectTexture(COL_SCROLL_THUMB));
+        addWidget(categoryListWidget);
+
+        // ===== LEFT BOTTOM: BALANCE PANEL (x=6, y=174, w=84, h=40) =====
+        WidgetGroup balFrame = new WidgetGroup(6, 174, 84, 40);
+        balFrame.setClientSideWidget();
+        balFrame.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_PANEL_BG),
+                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        ));
+        addWidget(balFrame);
+
+        // Side-by-side Personal & Team account icon buttons (top-left of balance box)
+        personalAccountBtn = new ButtonWidget(8, 176, 14, 14, cd -> {
+            if (cd.isRemote && !withdrawModalOpen && activeAccount != AccountType.PERSONAL) {
+                sendSwitchAccount(AccountType.PERSONAL);
+            }
+        });
+        personalAccountBtn.setClientSideWidget();
+        personalAccountBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        addWidget(personalAccountBtn);
+
+        teamAccountBtn = new ButtonWidget(24, 176, 14, 14, cd -> {
+            if (cd.isRemote && !withdrawModalOpen) {
+                if (!teamFeatureEnabled) {
+                    showLocalToast(Component.translatable("nekoshop.msg.team_disabled").getString(), false);
+                    return;
+                }
+                if (!hasTeam) {
+                    showLocalToast(Component.translatable("nekoshop.msg.no_team").getString(), false);
+                    return;
+                }
+                if (activeAccount != AccountType.TEAM) {
+                    sendSwitchAccount(AccountType.TEAM);
+                }
+            }
+        });
+        teamAccountBtn.setClientSideWidget();
+        teamAccountBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        addWidget(teamAccountBtn);
+
+        balanceClickBtn = new ButtonWidget(8, 191, 80, 21, IGuiTexture.EMPTY, cd -> {
+            if (cd.isRemote && !withdrawModalOpen) {
+                setWithdrawModalOpen(true);
+            }
+        });
+        balanceClickBtn.setClientSideWidget();
+        balanceClickBtn.setHoverTexture(new ColorRectTexture(0x22FFFFFF));
+        addWidget(balanceClickBtn);
+
+        // ===== RIGHT MAIN SHOP PANEL (x=94, y=6, w=260, h=208) =====
+        WidgetGroup rightFrame = new WidgetGroup(94, 6, 260, 208);
+        rightFrame.setClientSideWidget();
+        rightFrame.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_PANEL_BG),
+                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        ));
+        addWidget(rightFrame);
+
+        WidgetGroup searchBoxBg = new WidgetGroup(99, 10, 176, 16);
+        searchBoxBg.setClientSideWidget();
+        searchBoxBg.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_INPUT_BG),
+                new ColorBorderTexture(1, COL_BTN_BORDER)
+        ));
+        addWidget(searchBoxBg);
+
+        searchField = new TextFieldWidget(103, 14, 168, 10, () -> searchQuery, val -> {
+            searchQuery = val == null ? "" : val.trim();
+            rebuildOfferList();
+        });
+        searchField.setClientSideWidget();
+        searchField.setBordered(false);
+        searchField.setTextColor(COL_TEXT_MAIN);
+        searchField.setMaxStringLength(36);
+        addWidget(searchField);
+
+        sortModeBtn = new ButtonWidget(313, 10, 16, 16, cd -> {
+            if (cd.isRemote && !withdrawModalOpen) {
+                sortMode = (sortMode == SortMode.SMART) ? SortMode.NAME : SortMode.SMART;
+                updateHeaderButtons();
+                rebuildOfferList();
+            }
+        });
+        sortModeBtn.setClientSideWidget();
+        sortModeBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        addWidget(sortModeBtn);
+
+        viewModeBtn = new ButtonWidget(333, 10, 16, 16, cd -> {
+            if (cd.isRemote && !withdrawModalOpen) {
+                displayMode = (displayMode == DisplayMode.LIST) ? DisplayMode.CARD : DisplayMode.LIST;
+                updateHeaderButtons();
+                rebuildOfferList();
+            }
+        });
+        viewModeBtn.setClientSideWidget();
+        viewModeBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        addWidget(viewModeBtn);
+
+        offerListWidget = new DraggableScrollableWidgetGroup(98, 31, 252, 179);
+        offerListWidget.setClientSideWidget();
+        offerListWidget.setYScrollBarWidth(3);
+        offerListWidget.setYBarStyle(new ColorRectTexture(COL_SCROLL_TRACK), new ColorRectTexture(COL_SCROLL_THUMB));
+        addWidget(offerListWidget);
+    }
+
+    private void buildWithdrawModal() {
+        withdrawModalBackdrop = new WidgetGroup(0, 0, GUI_WIDTH, GUI_HEIGHT);
+        withdrawModalBackdrop.setClientSideWidget();
+        withdrawModalBackdrop.setBackground(new ColorRectTexture(COL_MODAL_BACKDROP));
+        withdrawModalBackdrop.setVisible(false);
+        withdrawModalBackdrop.setActive(false);
+        addWidget(withdrawModalBackdrop);
+
+        ButtonWidget outsideClick = new ButtonWidget(0, 0, GUI_WIDTH, GUI_HEIGHT, IGuiTexture.EMPTY, cd -> {
+            if (cd.isRemote && withdrawModalOpen) {
+                setWithdrawModalOpen(false);
+            }
+        });
+        outsideClick.setClientSideWidget();
+        withdrawModalBackdrop.addWidget(outsideClick);
+
+        int mx = (GUI_WIDTH - 244) / 2;
+        int my = (GUI_HEIGHT - 164) / 2;
+        WidgetGroup modalShell = new WidgetGroup(mx, my, 244, 164);
+        modalShell.setClientSideWidget();
+        modalShell.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_MODAL_BG),
+                new ColorBorderTexture(1, COL_MODAL_BORDER)
+        ));
+        ButtonWidget clickShield = new ButtonWidget(0, 0, 244, 164, IGuiTexture.EMPTY, cd -> {
+        });
+        clickShield.setClientSideWidget();
+        modalShell.addWidget(clickShield);
+        withdrawModalBackdrop.addWidget(modalShell);
+
+        withdrawModalContent = new WidgetGroup(mx, my, 244, 164);
+        withdrawModalContent.setClientSideWidget();
+        withdrawModalBackdrop.addWidget(withdrawModalContent);
+
+        smartWithdrawField = new TextFieldWidget(mx + 11, my + 117, 66, 10,
+                () -> String.valueOf(smartWithdrawAmount),
+                val -> {
+                    try {
+                        smartWithdrawAmount = Math.max(1L, Long.parseLong(val.trim()));
+                    } catch (NumberFormatException ignored) {
+                        smartWithdrawAmount = 1L;
+                    }
+                });
+        smartWithdrawField.setClientSideWidget();
+        smartWithdrawField.setBordered(false);
+        smartWithdrawField.setTextColor(COL_TEXT_MAIN);
+        smartWithdrawField.setNumbersOnly(1L, 1_000_000_000L);
+        withdrawModalBackdrop.addWidget(smartWithdrawField);
+
+        transferField = new TextFieldWidget(mx + 11, my + 144, 66, 10,
+                () -> String.valueOf(transferAmount),
+                val -> {
+                    try {
+                        transferAmount = Math.max(1L, Long.parseLong(val.trim()));
+                    } catch (NumberFormatException ignored) {
+                        transferAmount = 1L;
+                    }
+                });
+        transferField.setClientSideWidget();
+        transferField.setBordered(false);
+        transferField.setTextColor(COL_TEXT_MAIN);
+        transferField.setNumbersOnly(1L, 1_000_000_000L);
+        withdrawModalBackdrop.addWidget(transferField);
+    }
+
+    // ==================== LDLIB1 SYNC LIFECYCLE ====================
+
+    @Override
+    public void writeInitialData(FriendlyByteBuf buffer) {
+        super.writeInitialData(buffer);
+        refreshServerSnapshot();
+        writeStateToBuffer(buffer);
+        lastSyncedHash = computeServerStateHash();
+        forceNextSync = false;
+    }
+
+    @Override
+    public void readInitialData(FriendlyByteBuf buffer) {
+        super.readInitialData(buffer);
+        readStateFromBuffer(buffer);
+        refreshAllClientViews();
+    }
+
+    @Override
+    public void detectAndSendChanges() {
+        super.detectAndSendChanges();
+        if (isRemote() || !(player instanceof ServerPlayer)) {
+            return;
+        }
+        serverSyncTick++;
+        if (!forceNextSync && serverSyncTick % 10 != 0) {
+            return;
+        }
+        refreshServerSnapshot();
+        int hash = computeServerStateHash();
+        if (forceNextSync || hash != lastSyncedHash) {
+            lastSyncedHash = hash;
+            forceNextSync = false;
+            writeUpdateInfo(UPDATE_STATE, this::writeStateToBuffer);
+        }
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void readUpdateInfo(int id, FriendlyByteBuf buffer) {
+        if (id == UPDATE_STATE) {
+            readStateFromBuffer(buffer);
+            refreshAllClientViews();
+        } else if (id == UPDATE_TOAST) {
+            boolean ok = buffer.readBoolean();
+            Component msg = buffer.readComponent();
+            showLocalToast(msg.getString(), ok);
+        } else {
+            super.readUpdateInfo(id, buffer);
+        }
+    }
+
+    @Override
+    public void handleClientAction(int id, FriendlyByteBuf buffer) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            super.handleClientAction(id, buffer);
+            return;
+        }
+        switch (id) {
+            case ACTION_SET_ACCOUNT -> {
+                AccountType requested = buffer.readEnum(AccountType.class);
+                Optional<TeamBridge.TeamInfo> team = TeamBridge.getTeamInfo(serverPlayer);
+                if (requested == AccountType.TEAM && team.isPresent()) {
+                    activeAccount = AccountType.TEAM;
+                    sendToast(true, Component.translatable("nekoshop.msg.switched_team", team.get().teamName()));
+                } else {
+                    activeAccount = AccountType.PERSONAL;
+                    sendToast(true, Component.translatable("nekoshop.msg.switched_personal"));
+                }
+                forceNextSync = true;
+            }
+            case ACTION_EXECUTE_OFFER -> {
+                ResourceLocation offerId = buffer.readResourceLocation();
+                int qty = buffer.readVarInt();
+                ShopService.ActionResult res = ShopService.executeOffer(serverPlayer, offerId, activeAccount, qty);
+                sendToast(res.success(), res.message());
+                forceNextSync = true;
+            }
+            case ACTION_WITHDRAW_COIN -> {
+                int coinIdx = buffer.readVarInt();
+                int count = buffer.readVarInt();
+                ShopService.ActionResult res = ShopService.withdrawCoin(serverPlayer, activeAccount, coinIdx, count);
+                sendToast(res.success(), res.message());
+                forceNextSync = true;
+            }
+            case ACTION_WITHDRAW_SMART -> {
+                long amount = buffer.readVarLong();
+                ShopService.ActionResult res = ShopService.withdrawSmartAmount(serverPlayer, activeAccount, amount);
+                sendToast(res.success(), res.message());
+                forceNextSync = true;
+            }
+            case ACTION_DEPOSIT_ALL -> {
+                ShopService.ActionResult res = ShopService.depositAllFromInventory(serverPlayer, activeAccount);
+                sendToast(res.success(), res.message());
+                forceNextSync = true;
+            }
+            case ACTION_TRANSFER -> {
+                boolean personalToTeam = buffer.readBoolean();
+                long amount = buffer.readVarLong();
+                ShopService.ActionResult res = ShopService.transferBetweenAccounts(serverPlayer, personalToTeam, amount);
+                sendToast(res.success(), res.message());
+                forceNextSync = true;
+            }
+            case ACTION_TOGGLE_FAVORITE -> {
+                ResourceLocation offerId = buffer.readResourceLocation();
+                if (serverPlayer.server != null) {
+                    boolean added = ShopSavedData.get(serverPlayer.server).toggleFavorite(serverPlayer.getUUID(), offerId);
+                    sendToast(true, Component.translatable(added
+                            ? "nekoshop.msg.favorite_added"
+                            : "nekoshop.msg.favorite_removed"));
+                    forceNextSync = true;
+                }
+            }
+            default -> super.handleClientAction(id, buffer);
+        }
+    }
+
+    private void sendToast(boolean success, Component message) {
+        writeUpdateInfo(UPDATE_TOAST, buf -> {
+            buf.writeBoolean(success);
+            buf.writeComponent(message);
+        });
+    }
+
+    private void refreshServerSnapshot() {
+        if (!(player instanceof ServerPlayer serverPlayer) || serverPlayer.server == null) {
+            return;
+        }
+        ShopSavedData data = ShopSavedData.get(serverPlayer.server);
+        data.ensureInitialBalance(serverPlayer.getUUID());
+
+        teamFeatureEnabled = TeamBridge.isTeamFeatureEnabled();
+        Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(serverPlayer);
+        if (optTeam.isPresent()) {
+            TeamBridge.TeamInfo ti = optTeam.get();
+            hasTeam = true;
+            teamName = ti.teamName();
+            canTeamWithdraw = ti.canWithdraw();
+        } else {
+            hasTeam = false;
+            teamName = "";
+            canTeamWithdraw = false;
+            activeAccount = AccountType.PERSONAL;
+        }
+
+        personalBalance = data.getBalance(AccountKey.personal(serverPlayer.getUUID()));
+        teamBalance = optTeam.map(ti -> data.getBalance(AccountKey.team(ti.teamId()))).orElse(0L);
+
+        favorites.clear();
+        favorites.addAll(data.getFavorites(serverPlayer.getUUID()));
+
+        offerStates.clear();
+        TeamBridge.TeamInfo teamInfo = optTeam.orElse(null);
+        for (ShopOffer offer : ShopDataManager.get().getActiveOffers()) {
+            offerStates.put(offer.id(), ShopService.evaluateOfferState(serverPlayer, offer, activeAccount, teamInfo));
+        }
+    }
+
+    private int computeServerStateHash() {
+        int h = Objects.hash(activeAccount, teamFeatureEnabled, hasTeam, teamName, canTeamWithdraw,
+                personalBalance, teamBalance, favorites, ShopDataManager.get().getRevision());
+        for (Map.Entry<ResourceLocation, ShopService.OfferRuntimeState> e : offerStates.entrySet()) {
+            ShopService.OfferRuntimeState s = e.getValue();
+            h = 31 * h + Objects.hash(e.getKey(), s.unlocked(), s.usedCount(), s.maxUses(),
+                    s.secondsUntilReset(), s.cooldownRemainingSec(), s.effectiveTeamScope(),
+                    s.accountAllowed(), s.nextCurrencyCost());
+        }
+        return h;
+    }
+
+    private void writeStateToBuffer(FriendlyByteBuf buf) {
+        buf.writeEnum(activeAccount);
+        buf.writeBoolean(teamFeatureEnabled);
+        buf.writeBoolean(hasTeam);
+        buf.writeUtf(teamName);
+        buf.writeBoolean(canTeamWithdraw);
+        buf.writeVarLong(personalBalance);
+        buf.writeVarLong(teamBalance);
+
+        buf.writeVarInt(favorites.size());
+        for (ResourceLocation fav : favorites) {
+            buf.writeResourceLocation(fav);
+        }
+
+        buf.writeVarInt(offerStates.size());
+        for (Map.Entry<ResourceLocation, ShopService.OfferRuntimeState> e : offerStates.entrySet()) {
+            buf.writeResourceLocation(e.getKey());
+            ShopService.OfferRuntimeState s = e.getValue();
+            buf.writeBoolean(s.unlocked());
+            buf.writeUtf(s.lockReasonKey());
+            buf.writeVarInt(s.usedCount());
+            buf.writeVarInt(s.maxUses());
+            buf.writeVarLong(s.secondsUntilReset());
+            buf.writeVarLong(s.cooldownRemainingSec());
+            buf.writeBoolean(s.effectiveTeamScope());
+            buf.writeBoolean(s.accountAllowed());
+            buf.writeVarLong(s.nextCurrencyCost());
+        }
+    }
+
+    private void readStateFromBuffer(FriendlyByteBuf buf) {
+        activeAccount = buf.readEnum(AccountType.class);
+        teamFeatureEnabled = buf.readBoolean();
+        hasTeam = buf.readBoolean();
+        teamName = buf.readUtf();
+        canTeamWithdraw = buf.readBoolean();
+        personalBalance = buf.readVarLong();
+        teamBalance = buf.readVarLong();
+
+        favorites.clear();
+        int favSize = buf.readVarInt();
+        for (int i = 0; i < favSize; i++) {
+            favorites.add(buf.readResourceLocation());
+        }
+
+        offerStates.clear();
+        int oSize = buf.readVarInt();
+        for (int i = 0; i < oSize; i++) {
+            ResourceLocation id = buf.readResourceLocation();
+            boolean unlocked = buf.readBoolean();
+            String lockKey = buf.readUtf();
+            int used = buf.readVarInt();
+            int max = buf.readVarInt();
+            long resetSec = buf.readVarLong();
+            long cdSec = buf.readVarLong();
+            boolean effTeam = buf.readBoolean();
+            boolean accOk = buf.readBoolean();
+            long nextCost = buf.readVarLong();
+            offerStates.put(id, new ShopService.OfferRuntimeState(
+                    unlocked, lockKey, used, max, resetSec, cdSec, effTeam, accOk, nextCost
+            ));
+        }
+    }
+
+    // ==================== CLIENT ACTIONS ====================
+
+    private void sendSwitchAccount(AccountType target) {
+        writeClientAction(ACTION_SET_ACCOUNT, buf -> buf.writeEnum(target));
+    }
+
+    private void sendExecuteOffer(ResourceLocation offerId, int qty) {
+        writeClientAction(ACTION_EXECUTE_OFFER, buf -> {
+            buf.writeResourceLocation(offerId);
+            buf.writeVarInt(qty);
+        });
+    }
+
+    private void sendWithdrawCoin(int coinIndex, int count) {
+        writeClientAction(ACTION_WITHDRAW_COIN, buf -> {
+            buf.writeVarInt(coinIndex);
+            buf.writeVarInt(count);
+        });
+    }
+
+    private void sendWithdrawSmart(long amount) {
+        writeClientAction(ACTION_WITHDRAW_SMART, buf -> buf.writeVarLong(amount));
+    }
+
+    private void sendDepositAll() {
+        writeClientAction(ACTION_DEPOSIT_ALL, buf -> {
+        });
+    }
+
+    private void sendTransfer(boolean personalToTeam, long amount) {
+        writeClientAction(ACTION_TRANSFER, buf -> {
+            buf.writeBoolean(personalToTeam);
+            buf.writeVarLong(amount);
+        });
+    }
+
+    private void sendToggleFavorite(ResourceLocation offerId) {
+        if (favorites.contains(offerId)) {
+            favorites.remove(offerId);
+        } else {
+            favorites.add(offerId);
+        }
+        rebuildOfferList();
+        writeClientAction(ACTION_TOGGLE_FAVORITE, buf -> buf.writeResourceLocation(offerId));
+    }
+
+    // ==================== CLIENT RENDERING & INPUT ====================
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void updateScreen() {
+        super.updateScreen();
+        int rev = ShopDataManager.get().getRevision();
+        if (rev != lastDatapackRevision) {
+            lastDatapackRevision = rev;
+            refreshAllClientViews();
+        }
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (withdrawModalOpen && keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            setWithdrawModalOpen(false);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
+
+        Font font = Minecraft.getInstance().font;
+        int gx = getPositionX();
+        int gy = getPositionY();
+
+        // Top hairline divider inside right panel
+        graphics.fill(gx + 98, gy + 28, gx + 350, gy + 29, 0x33FFFFFF);
+
+        // Search box placeholder when empty
+        if (searchQuery.isEmpty() && !searchField.isFocus()) {
+            String ph = Component.translatable("nekoshop.ui.search_placeholder").getString();
+            graphics.drawString(font, ph, gx + 103, gy + 14, 0xFF7D8699, false);
+        }
+
+        // Left-bottom Balance Box number rendering (no redundant text beside account icons)
+        boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
+        String balStr = NekoShopConfig.formatCurrency(getActiveBalance());
+        int balColor = isTeam ? COL_AQUA : COL_GOLD;
+        int availW = 76;
+        int textW = font.width(balStr);
+        PoseStack pose = graphics.pose();
+        pose.pushPose();
+        if (textW > availW) {
+            float scale = Math.max(0.65F, (float) availW / textW);
+            pose.translate(gx + 48, gy + 198, 0.0F);
+            pose.scale(scale, scale, 1.0F);
+            graphics.drawCenteredString(font, balStr, 0, 0, balColor);
+        } else {
+            graphics.drawCenteredString(font, balStr, gx + 48, gy + 197, balColor);
+        }
+        pose.popPose();
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void drawOverlay(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        super.drawOverlay(graphics, mouseX, mouseY, partialTicks);
+
+        if (!toastText.isEmpty() && System.currentTimeMillis() < toastExpireMs) {
+            Font font = Minecraft.getInstance().font;
+            String clipped = font.plainSubstrByWidth(toastText, 236);
+            int tw = font.width(clipped) + 14;
+            int tx = getPositionX() + (GUI_WIDTH - tw) / 2;
+            int ty = getPositionY() + GUI_HEIGHT - 19;
+            int border = toastSuccess ? 0xCC55FF55 : 0xCCFF5555;
+            int col = toastSuccess ? 0xFF7CFC9A : 0xFFFF8080;
+
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(0.0F, 0.0F, 350.0F);
+            graphics.fill(tx - 1, ty - 1, tx + tw + 1, ty + 14, border);
+            graphics.fill(tx, ty, tx + tw, ty + 13, 0xCC0A0C12);
+            graphics.drawCenteredString(font, clipped, tx + tw / 2, ty + 3, col);
+            pose.popPose();
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void showLocalToast(String text, boolean success) {
+        this.toastText = text;
+        this.toastSuccess = success;
+        this.toastExpireMs = System.currentTimeMillis() + 3500L;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void setWithdrawModalOpen(boolean open) {
+        this.withdrawModalOpen = open;
+        withdrawModalBackdrop.setVisible(open);
+        withdrawModalBackdrop.setActive(open);
+
+        searchField.setActive(!open);
+        categoryListWidget.setActive(!open);
+        offerListWidget.setActive(!open);
+        personalAccountBtn.setActive(!open);
+        teamAccountBtn.setActive(!open);
+        balanceClickBtn.setActive(!open);
+        sortModeBtn.setActive(!open);
+        viewModeBtn.setActive(!open);
+
+        if (open) {
+            rebuildWithdrawModal();
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void refreshAllClientViews() {
+        if (selectedCategoryId != null && ShopDataManager.get().getCategory(selectedCategoryId) == null) {
+            selectedCategoryId = null;
+        }
+        updateHeaderButtons();
+        rebuildCategoryList();
+        rebuildOfferList();
+        if (withdrawModalOpen) {
+            rebuildWithdrawModal();
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void updateHeaderButtons() {
+        boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
+
+        personalAccountBtn.setButtonTexture(new GuiTextureGroup(
+                new ColorRectTexture(!isTeam ? 0x78223046 : 0x3010131A),
+                new ColorBorderTexture(1, !isTeam ? 0xCCFFD54F : 0x44525B6D),
+                ICON_PERSONAL
+        ));
+        personalAccountBtn.setHoverTooltips(buildPersonalAccountTooltip());
+
+        int teamBg = isTeam ? 0x7814383D : (hasTeam ? 0x3810161C : 0x220A0C10);
+        int teamBorder = isTeam ? 0xCC55FFFF : (hasTeam ? 0x55526470 : 0x33404854);
+        teamAccountBtn.setButtonTexture(new GuiTextureGroup(
+                new ColorRectTexture(teamBg),
+                new ColorBorderTexture(1, teamBorder),
+                ICON_TEAM
+        ));
+        teamAccountBtn.setHoverTooltips(buildTeamAccountTooltip());
+
+        balanceClickBtn.setHoverTooltips(buildBalanceBoxTooltip());
+
+        sortModeBtn.setButtonTexture(new GuiTextureGroup(
+                new ColorRectTexture(COL_BTN_BG),
+                new ColorBorderTexture(1, COL_BTN_BORDER),
+                sortMode == SortMode.SMART ? ICON_SORT_SMART : ICON_SORT_NAME
+        ));
+        sortModeBtn.setHoverTooltips(buildSortButtonTooltip());
+
+        viewModeBtn.setButtonTexture(new GuiTextureGroup(
+                new ColorRectTexture(COL_BTN_BG),
+                new ColorBorderTexture(1, COL_BTN_BORDER),
+                displayMode == DisplayMode.LIST ? ICON_VIEW_LIST : ICON_VIEW_CARD
+        ));
+        viewModeBtn.setHoverTooltips(buildViewButtonTooltip());
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void rebuildCategoryList() {
+        categoryListWidget.clearAllWidgets();
+        int rowW = 75;
+        int rowH = 16;
+        int y = 1;
+
+        boolean allSelected = selectedCategoryId == null;
+        categoryListWidget.addWidget(new CategoryEntryWidget(
+                1, y, rowW, rowH,
+                new ItemStack(ModItems.SHOP_TERMINAL.get()),
+                Component.translatable("nekoshop.ui.category_all").getString(),
+                allSelected,
+                () -> {
+                    selectedCategoryId = null;
+                    rebuildCategoryList();
+                    rebuildOfferList();
+                },
+                CategoryEntryWidget.buildTooltip(
+                        Component.translatable("nekoshop.ui.category_all"),
+                        Component.translatable("nekoshop.ui.category_all_desc")
+                )
+        ));
+        y += rowH + 1;
+
+        for (ShopCategory cat : ShopDataManager.get().getActiveCategories()) {
+            boolean sel = cat.id().equals(selectedCategoryId);
+            categoryListWidget.addWidget(new CategoryEntryWidget(
+                    1, y, rowW, rowH,
+                    cat.getIconStack(),
+                    cat.getLocalizedName(),
+                    sel,
+                    () -> {
+                        selectedCategoryId = cat.id();
+                        rebuildCategoryList();
+                        rebuildOfferList();
+                    },
+                    CategoryEntryWidget.buildTooltip(cat.getDisplayNameComponent(), cat.getDescriptionComponent())
+            ));
+            y += rowH + 1;
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void rebuildOfferList() {
+        offerListWidget.clearAllWidgets();
+        List<ShopOffer> offers = getFilteredAndSortedOffers();
+
+        if (offers.isEmpty()) {
+            LabelWidget empty = new LabelWidget(10, 14, Component.translatable("nekoshop.ui.no_offers"));
+            empty.setClientSideWidget();
+            empty.setTextColor(COL_TEXT_DIM);
+            offerListWidget.addWidget(empty);
+            return;
+        }
+
+        boolean card = (displayMode == DisplayMode.CARD);
+        if (card) {
+            int cols = 6;
+            int cardW = 39;
+            int cardH = 32;
+            int gap = 2;
+            for (int i = 0; i < offers.size(); i++) {
+                ShopOffer offer = offers.get(i);
+                int col = i % cols;
+                int row = i / cols;
+                int x = 1 + col * (cardW + gap);
+                int y = 1 + row * (cardH + gap);
+                offerListWidget.addWidget(createOfferWidget(offer, x, y, cardW, cardH, true));
+            }
+        } else {
+            int rowW = 245;
+            int rowH = 19;
+            int y = 1;
+            for (ShopOffer offer : offers) {
+                offerListWidget.addWidget(createOfferWidget(offer, 1, y, rowW, rowH, false));
+                y += rowH + 1;
+            }
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private OfferEntryWidget createOfferWidget(ShopOffer offer, int x, int y, int w, int h, boolean cardMode) {
+        ShopService.OfferRuntimeState st = offerStates.get(offer.id());
+        boolean fav = favorites.contains(offer.id());
+        boolean blocked = isOfferHardBlocked(st);
+        boolean affordable = !blocked && canAffordSingle(offer, st);
+        int itemCount = getPrimaryItemCount(offer);
+        String limitHint = buildLimitHint(st);
+
+        String priceText = "";
+        int priceColor = COL_GOLD;
+        ItemStack barterIcon = ItemStack.EMPTY;
+
+        if (offer.currencyInput() > 0L) {
+            long cost = (st != null && st.nextCurrencyCost() > 0L) ? st.nextCurrencyCost() : offer.currencyInput();
+            boolean hasItemCost = !offer.itemInputs().isEmpty();
+            priceText = hasItemCost
+                    ? cost + "+ " + NekoShopConfig.getCurrencySymbol()
+                    : NekoShopConfig.formatCurrency(cost);
+            priceColor = hasItemCost ? 0xFFE0A8FF : COL_GOLD;
+        } else if (offer.currencyOutput() > 0L) {
+            priceText = "+" + NekoShopConfig.formatCurrency(offer.currencyOutput());
+            priceColor = 0xFF55FF55;
+        } else if (!offer.itemInputs().isEmpty()) {
+            ItemRequirement req = offer.itemInputs().get(0);
+            barterIcon = req.getDisplayStack();
+            priceText = String.valueOf(req.count());
+            priceColor = COL_AQUA;
+        }
+
+        return new OfferEntryWidget(
+                x, y, w, h, cardMode,
+                offer.getPrimaryIconStack(),
+                itemCount,
+                offer.getResolvedTitle(),
+                priceText,
+                priceColor,
+                barterIcon,
+                limitHint,
+                fav,
+                affordable,
+                blocked,
+                () -> sendToggleFavorite(offer.id()),
+                bulk -> {
+                    int qty = 1;
+                    if (bulk && offer.rules().allowBulk()) {
+                        qty = Math.min(16, computeMaxAffordable(offer, st));
+                    }
+                    sendExecuteOffer(offer.id(), Math.max(1, qty));
+                },
+                () -> buildOfferTooltip(offer, st, fav)
+        );
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void rebuildWithdrawModal() {
+        withdrawModalContent.clearAllWidgets();
+        boolean showTransfer = hasTeam;
+        transferField.setVisible(withdrawModalOpen && showTransfer);
+        transferField.setActive(withdrawModalOpen && showTransfer);
+        smartWithdrawField.setVisible(withdrawModalOpen);
+        smartWithdrawField.setActive(withdrawModalOpen);
+
+        LabelWidget titleLbl = new LabelWidget(8, 7, Component.translatable("nekoshop.ui.modal_title"));
+        titleLbl.setClientSideWidget();
+        titleLbl.setTextColor(COL_AQUA);
+        withdrawModalContent.addWidget(titleLbl);
+
+        boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
+        String activeLabel = isTeam
+                ? Component.translatable("nekoshop.ui.account_team", truncate(teamName, 8)).getString()
+                : Component.translatable("nekoshop.ui.account_personal").getString();
+        LabelWidget accBadge = new LabelWidget(112, 7, activeLabel);
+        accBadge.setClientSideWidget();
+        accBadge.setTextColor(isTeam ? COL_AQUA : COL_GOLD);
+        withdrawModalContent.addWidget(accBadge);
+
+        ButtonWidget closeBtn = new ButtonWidget(224, 5, 14, 14,
+                makeFlatBtnTex("x", 0x7826161A, 0xAAFF6B6B, 0xFFFF9090),
+                cd -> {
+                    if (cd.isRemote) {
+                        setWithdrawModalOpen(false);
+                    }
+                });
+        closeBtn.setClientSideWidget();
+        withdrawModalContent.addWidget(closeBtn);
+
+        LabelWidget pBalLbl = new LabelWidget(8, 22,
+                Component.translatable("nekoshop.ui.personal_bal", NekoShopConfig.formatCurrency(personalBalance)).getString());
+        pBalLbl.setClientSideWidget();
+        pBalLbl.setTextColor(COL_TEXT_MAIN);
+        withdrawModalContent.addWidget(pBalLbl);
+
+        if (hasTeam) {
+            LabelWidget tBalLbl = new LabelWidget(124, 22,
+                    Component.translatable("nekoshop.ui.team_bal", NekoShopConfig.formatCurrency(teamBalance)).getString());
+            tBalLbl.setClientSideWidget();
+            tBalLbl.setTextColor(COL_AQUA);
+            withdrawModalContent.addWidget(tBalLbl);
+        }
+
+        LabelWidget coinSecLbl = new LabelWidget(8, 36, Component.translatable("nekoshop.ui.withdraw_title"));
+        coinSecLbl.setClientSideWidget();
+        coinSecLbl.setTextColor(COL_TEXT_DIM);
+        withdrawModalContent.addWidget(coinSecLbl);
+
+        boolean withdrawBlocked = isTeam && !canTeamWithdraw;
+        List<PhysicalCoinEntry> coins = ShopDataManager.get().getPhysicalCoins();
+
+        DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(8, 48, 228, 60);
+        coinGrid.setClientSideWidget();
+        coinGrid.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(0x55080A0F),
+                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        ));
+        coinGrid.setYScrollBarWidth(3);
+        coinGrid.setYBarStyle(new ColorRectTexture(COL_SCROLL_TRACK), new ColorRectTexture(COL_SCROLL_THUMB));
+        withdrawModalContent.addWidget(coinGrid);
+
+        if (coins.isEmpty()) {
+            LabelWidget none = new LabelWidget(8, 22, Component.translatable("nekoshop.ui.no_physical_coins"));
+            none.setClientSideWidget();
+            none.setTextColor(COL_TEXT_DIM);
+            coinGrid.addWidget(none);
+        } else {
+            int cols = 4;
+            int cw = 52;
+            int ch = 26;
+            for (int i = 0; i < coins.size(); i++) {
+                final int coinIdx = i;
+                PhysicalCoinEntry coin = coins.get(i);
+                ItemStack stack = coin.createStack(1);
+                int col = i % cols;
+                int row = i / cols;
+                int cx = 3 + col * (cw + 3);
+                int cy = 3 + row * (ch + 3);
+
+                boolean disabled = withdrawBlocked || !coin.allowWithdraw();
+                WidgetGroup card = new WidgetGroup(cx, cy, cw, ch);
+                card.setClientSideWidget();
+                card.setBackground(new GuiTextureGroup(
+                        new ColorRectTexture(disabled ? 0x44101218 : 0x66161B26),
+                        new ColorBorderTexture(1, disabled ? 0x55FF5555 : COL_BTN_BORDER)
+                ));
+
+                ImageWidget icon = new ImageWidget(3, 5, 16, 16, new ItemStackTexture(stack));
+                icon.setClientSideWidget();
+                card.addWidget(icon);
+
+                LabelWidget valLbl = new LabelWidget(21, 9, String.valueOf(coin.value()));
+                valLbl.setClientSideWidget();
+                valLbl.setTextColor(disabled ? COL_TEXT_DIM : COL_GOLD);
+                card.addWidget(valLbl);
+
+                ButtonWidget click = new ButtonWidget(0, 0, cw, ch, IGuiTexture.EMPTY, cd -> {
+                    if (cd.isRemote) {
+                        int count = cd.button == 1 ? 64 : (cd.isShiftClick ? 10 : 1);
+                        sendWithdrawCoin(coinIdx, count);
+                    }
+                });
+                click.setClientSideWidget();
+                click.setHoverTexture(new ColorRectTexture(0x2855FFFF));
+                List<Component> tips = new ArrayList<>();
+                tips.add(stack.getHoverName().copy().withStyle(ChatFormatting.AQUA));
+                tips.add(Component.translatable("nekoshop.ui.coin_unit_value", NekoShopConfig.formatCurrency(coin.value()))
+                        .withStyle(ChatFormatting.GOLD));
+                if (!coin.allowWithdraw()) {
+                    tips.add(Component.translatable("nekoshop.msg.withdraw_disabled").withStyle(ChatFormatting.RED));
+                } else if (withdrawBlocked) {
+                    tips.add(Component.translatable("nekoshop.msg.team_withdraw_denied").withStyle(ChatFormatting.RED));
+                } else {
+                    tips.add(Component.translatable("nekoshop.ui.coin_click_hint").withStyle(ChatFormatting.GRAY));
+                }
+                click.setHoverTooltips(tips);
+                card.addWidget(click);
+                coinGrid.addWidget(card);
+            }
+        }
+
+        WidgetGroup smartFieldBg = new WidgetGroup(8, 114, 72, 14);
+        smartFieldBg.setClientSideWidget();
+        smartFieldBg.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(COL_INPUT_BG),
+                new ColorBorderTexture(1, COL_BTN_BORDER)
+        ));
+        withdrawModalContent.addWidget(smartFieldBg);
+
+        ButtonWidget smartBtn = new ButtonWidget(84, 114, 72, 14,
+                makeFlatBtnTex(Component.translatable("nekoshop.ui.smart_withdraw").getString(),
+                        withdrawBlocked ? 0x5516181F : 0x782C2414,
+                        withdrawBlocked ? COL_PANEL_BORDER : 0xAAFFD54F,
+                        withdrawBlocked ? COL_TEXT_DIM : COL_GOLD),
+                cd -> {
+                    if (cd.isRemote) {
+                        sendWithdrawSmart(smartWithdrawAmount);
+                    }
+                });
+        smartBtn.setClientSideWidget();
+        withdrawModalContent.addWidget(smartBtn);
+
+        ButtonWidget depAllBtn = new ButtonWidget(160, 114, 76, 14,
+                makeFlatBtnTex(Component.translatable("nekoshop.ui.deposit_all").getString(),
+                        0x78142B22, 0xAA55FF55, 0xFF90FFAE),
+                cd -> {
+                    if (cd.isRemote) {
+                        sendDepositAll();
+                    }
+                });
+        depAllBtn.setClientSideWidget();
+        withdrawModalContent.addWidget(depAllBtn);
+
+        if (showTransfer) {
+            WidgetGroup trFieldBg = new WidgetGroup(8, 141, 72, 14);
+            trFieldBg.setClientSideWidget();
+            trFieldBg.setBackground(new GuiTextureGroup(
+                    new ColorRectTexture(COL_INPUT_BG),
+                    new ColorBorderTexture(1, COL_BTN_BORDER)
+            ));
+            withdrawModalContent.addWidget(trFieldBg);
+
+            LabelWidget trHint = new LabelWidget(8, 131, Component.translatable(
+                    canTeamWithdraw ? "nekoshop.ui.transfer_title" : "nekoshop.ui.team_withdraw_restricted"
+            ));
+            trHint.setClientSideWidget();
+            trHint.setTextColor(canTeamWithdraw ? COL_TEXT_DIM : COL_RED);
+            withdrawModalContent.addWidget(trHint);
+
+            ButtonWidget toTeamBtn = new ButtonWidget(84, 141, 72, 14,
+                    makeFlatBtnTex(Component.translatable("nekoshop.ui.to_team").getString(),
+                            0x78142A32, 0xAA55FFFF, COL_TEXT_MAIN),
+                    cd -> {
+                        if (cd.isRemote) {
+                            sendTransfer(true, transferAmount);
+                        }
+                    });
+            toTeamBtn.setClientSideWidget();
+            withdrawModalContent.addWidget(toTeamBtn);
+
+            ButtonWidget toPersonalBtn = new ButtonWidget(160, 141, 76, 14,
+                    makeFlatBtnTex(Component.translatable("nekoshop.ui.to_personal").getString(),
+                            canTeamWithdraw ? 0x781B253A : 0x5516181F,
+                            canTeamWithdraw ? 0xAA6EA8FF : COL_PANEL_BORDER,
+                            canTeamWithdraw ? COL_TEXT_MAIN : COL_TEXT_DIM),
+                    cd -> {
+                        if (cd.isRemote) {
+                            sendTransfer(false, transferAmount);
+                        }
+                    });
+            toPersonalBtn.setClientSideWidget();
+            withdrawModalContent.addWidget(toPersonalBtn);
+        } else {
+            LabelWidget hint = new LabelWidget(8, 143, Component.translatable(
+                    teamFeatureEnabled ? "nekoshop.ui.join_ftb_team_hint" : "nekoshop.msg.team_disabled"
+            ));
+            hint.setClientSideWidget();
+            hint.setTextColor(COL_TEXT_DIM);
+            withdrawModalContent.addWidget(hint);
+        }
+    }
+
+    // ==================== NATIVE VANILLA TOOLTIP BUILDERS ====================
+
+    @OnlyIn(Dist.CLIENT)
+    private List<Component> buildOfferTooltip(ShopOffer offer,
+                                              @Nullable ShopService.OfferRuntimeState st,
+                                              boolean fav) {
+        List<Component> lines = new ArrayList<>();
+        int primaryCount = getPrimaryItemCount(offer);
+
+        // 1. Header: "<count> <title>" in Aqua
+        String headerPrefix = primaryCount > 1 ? primaryCount + " " : "";
+        String favMark = fav ? " ★" : "";
+        lines.add(Component.literal(headerPrefix + offer.getResolvedTitle() + favMark).withStyle(ChatFormatting.AQUA));
+
+        if (!offer.description().isBlank()) {
+            lines.add(offer.getDescriptionComponent().copy().withStyle(ChatFormatting.GRAY));
+        }
+
+        // 2. Requires section
+        boolean allInputsOk = canAffordSingle(offer, st);
+        lines.add(Component.empty());
+        lines.add(Component.translatable("nekoshop.tooltip.requires")
+                .withStyle(allInputsOk ? ChatFormatting.GREEN : ChatFormatting.RED));
+
+        int usedCount = st != null ? st.usedCount() : 0;
+        if (offer.currencyInput() > 0L) {
+            long cost = offer.rules().priceScaling().computeSingleCost(offer.currencyInput(), usedCount);
+            boolean enough = getActiveBalance() >= cost;
+            String sym = NekoShopConfig.getCurrencySymbol();
+            Component line = Component.literal(" " + cost + " " + (sym.isBlank()
+                    ? Component.translatable("nekoshop.tooltip.currency_name").getString()
+                    : sym));
+            if (offer.rules().priceScaling().mode() != OfferRules.ScalingMode.NONE && usedCount > 0) {
+                line = line.copy().append(Component.translatable("nekoshop.tooltip.scaled_tag"));
+            }
+            lines.add(line.copy().withStyle(enough ? ChatFormatting.GREEN : ChatFormatting.RED));
+        }
+
+        for (ItemRequirement req : offer.itemInputs()) {
+            int have = ShopService.countMatchingItems(player.getInventory(), req);
+            boolean enough = have >= req.count();
+            Component itemName = req.tagId() != null
+                    ? Component.literal("#" + req.tagId())
+                    : req.getDisplayStack().getHoverName();
+            Component line = Component.literal(" " + req.count() + " ").append(itemName);
+            if (!enough) {
+                line = line.copy().append(" (" + have + "/" + req.count() + ")");
+            }
+            lines.add(line.copy().withStyle(enough ? ChatFormatting.GREEN : ChatFormatting.RED));
+        }
+
+        // 3. Gives section (shown for currency outputs or multiple outputs)
+        if (offer.currencyOutput() > 0L || offer.itemOutputs().size() > 1) {
+            lines.add(Component.empty());
+            lines.add(Component.translatable("nekoshop.tooltip.gives").withStyle(ChatFormatting.GOLD));
+            for (ShopOffer.ItemReward rew : offer.itemOutputs()) {
+                lines.add(Component.literal(" " + rew.count() + " ")
+                        .append(rew.getDisplayStack().getHoverName())
+                        .withStyle(ChatFormatting.WHITE));
+            }
+            if (offer.currencyOutput() > 0L) {
+                lines.add(Component.literal(" +" + NekoShopConfig.formatCurrency(offer.currencyOutput()))
+                        .withStyle(ChatFormatting.GOLD));
+            }
+        }
+
+        // 4. Rules / Quota / Reset / Lock section
+        boolean addedRuleGap = false;
+        if (st != null) {
+            if (!st.unlocked()) {
+                lines.add(Component.empty());
+                addedRuleGap = true;
+                lines.add(Component.translatable(st.lockReasonKey()).withStyle(ChatFormatting.RED));
+            }
+            if (!st.accountAllowed()) {
+                if (!addedRuleGap) {
+                    lines.add(Component.empty());
+                    addedRuleGap = true;
+                }
+                Component msg = offer.rules().accountPolicy() == OfferRules.AccountPolicy.TEAM_ONLY
+                        ? Component.translatable("nekoshop.msg.team_account_required")
+                        : Component.translatable("nekoshop.msg.personal_account_required");
+                lines.add(msg.copy().withStyle(ChatFormatting.RED));
+            }
+            if (st.hasLimit()) {
+                if (!addedRuleGap) {
+                    lines.add(Component.empty());
+                    addedRuleGap = true;
+                }
+                if (offer.rules().limitScope() == OfferRules.LimitScope.TEAM) {
+                    lines.add(Component.translatable(st.effectiveTeamScope()
+                                    ? "nekoshop.tooltip.shared_team"
+                                    : "nekoshop.tooltip.shared_team_fallback")
+                            .withStyle(ChatFormatting.AQUA));
+                } else if (offer.rules().limitScope() == OfferRules.LimitScope.GLOBAL) {
+                    lines.add(Component.translatable("nekoshop.tooltip.shared_global")
+                            .withStyle(ChatFormatting.AQUA));
+                }
+                lines.add(Component.translatable("nekoshop.tooltip.remaining_uses", st.remainingUses(), st.maxUses())
+                        .withStyle(st.isSoldOut() ? ChatFormatting.RED : ChatFormatting.DARK_AQUA));
+                lines.add(buildResetDescription(offer.rules(), st).copy().withStyle(ChatFormatting.DARK_AQUA));
+            }
+            if (st.cooldownRemainingSec() > 0L) {
+                if (!addedRuleGap) {
+                    lines.add(Component.empty());
+                    addedRuleGap = true;
+                }
+                lines.add(Component.translatable("nekoshop.tooltip.cooldown_active", formatDuration(st.cooldownRemainingSec()))
+                        .withStyle(ChatFormatting.RED));
+            } else if (offer.rules().cooldownSeconds() > 0L) {
+                if (!addedRuleGap) {
+                    lines.add(Component.empty());
+                    addedRuleGap = true;
+                }
+                lines.add(Component.translatable("nekoshop.tooltip.cooldown_rule", formatDuration(offer.rules().cooldownSeconds()))
+                        .withStyle(ChatFormatting.DARK_AQUA));
+            }
+        }
+
+        // 5. Action hints
+        lines.add(Component.empty());
+        lines.add(Component.translatable("nekoshop.tooltip.click_buy").withStyle(ChatFormatting.GRAY));
+        if (offer.rules().allowBulk()) {
+            lines.add(Component.translatable("nekoshop.tooltip.shift_click_bulk").withStyle(ChatFormatting.GRAY));
+        }
+        lines.add(Component.translatable("nekoshop.tooltip.ctrl_click_favorite").withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    private Component buildResetDescription(OfferRules rules, ShopService.OfferRuntimeState st) {
+        return switch (rules.resetPolicy()) {
+            case NEVER -> Component.translatable("nekoshop.tooltip.reset_never");
+            case DAILY -> Component.translatable("nekoshop.tooltip.reset_in", formatDuration(st.secondsUntilReset()));
+            case WEEKLY -> Component.translatable("nekoshop.tooltip.reset_weekly", formatDuration(st.secondsUntilReset()));
+            case MONTHLY -> Component.translatable("nekoshop.tooltip.reset_monthly", formatDuration(st.secondsUntilReset()));
+            case MC_DAY -> Component.translatable("nekoshop.tooltip.reset_mc_day", rules.mcDayInterval(), formatDuration(st.secondsUntilReset()));
+            case INTERVAL -> {
+                if (!rules.alignFixedResetWindow() && st.usedCount() == 0) {
+                    yield Component.translatable("nekoshop.tooltip.reset_after_trade", formatDuration(rules.resetIntervalSeconds()));
+                }
+                yield Component.translatable("nekoshop.tooltip.reset_in", formatDuration(st.secondsUntilReset()));
+            }
+        };
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private List<Component> buildPersonalAccountTooltip() {
+        List<Component> lines = new ArrayList<>();
+        boolean active = activeAccount == AccountType.PERSONAL || !hasTeam;
+        lines.add(Component.translatable("nekoshop.ui.account_personal").withStyle(active ? ChatFormatting.GOLD : ChatFormatting.WHITE));
+        lines.add(Component.translatable("nekoshop.ui.personal_bal", NekoShopConfig.formatCurrency(personalBalance))
+                .withStyle(ChatFormatting.YELLOW));
+        if (!active) {
+            lines.add(Component.translatable("nekoshop.ui.click_switch_mode").withStyle(ChatFormatting.GRAY));
+        }
+        return lines;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private List<Component> buildTeamAccountTooltip() {
+        List<Component> lines = new ArrayList<>();
+        boolean active = activeAccount == AccountType.TEAM && hasTeam;
+        if (!teamFeatureEnabled) {
+            lines.add(Component.translatable("nekoshop.ui.team_short").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("nekoshop.msg.team_disabled").withStyle(ChatFormatting.RED));
+            return lines;
+        }
+        if (!hasTeam) {
+            lines.add(Component.translatable("nekoshop.ui.team_short").withStyle(ChatFormatting.GRAY));
+            lines.add(Component.translatable("nekoshop.ui.join_ftb_team_hint").withStyle(ChatFormatting.GRAY));
+            return lines;
+        }
+        lines.add(Component.translatable("nekoshop.ui.account_team", teamName)
+                .withStyle(active ? ChatFormatting.AQUA : ChatFormatting.WHITE));
+        lines.add(Component.translatable("nekoshop.ui.team_bal", NekoShopConfig.formatCurrency(teamBalance))
+                .withStyle(ChatFormatting.AQUA));
+        if (!active) {
+            lines.add(Component.translatable("nekoshop.ui.click_switch_mode").withStyle(ChatFormatting.GRAY));
+        }
+        return lines;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private List<Component> buildBalanceBoxTooltip() {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("nekoshop.ui.all_balances_title").withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("nekoshop.ui.personal_bal", NekoShopConfig.formatCurrency(personalBalance))
+                .withStyle(ChatFormatting.GOLD));
+        if (hasTeam) {
+            lines.add(Component.translatable("nekoshop.ui.team_bal", NekoShopConfig.formatCurrency(teamBalance))
+                    .withStyle(ChatFormatting.AQUA));
+        }
+        lines.add(Component.empty());
+        lines.add(Component.translatable("nekoshop.ui.click_open_withdraw").withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private List<Component> buildSortButtonTooltip() {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable(sortMode == SortMode.SMART ? "nekoshop.sort.smart_title" : "nekoshop.sort.name_title")
+                .withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable(sortMode == SortMode.SMART ? "nekoshop.sort.smart_desc" : "nekoshop.sort.name_desc")
+                .withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("nekoshop.ui.click_switch_mode").withStyle(ChatFormatting.DARK_GRAY));
+        return lines;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private List<Component> buildViewButtonTooltip() {
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable(displayMode == DisplayMode.LIST ? "nekoshop.view.list_title" : "nekoshop.view.card_title")
+                .withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable("nekoshop.ui.click_switch_mode").withStyle(ChatFormatting.GRAY));
+        return lines;
+    }
+
+    // ==================== FILTERING & SORTING HELPERS ====================
+
+    private List<ShopOffer> getFilteredAndSortedOffers() {
+        ShopDataManager dm = ShopDataManager.get();
+        List<ShopOffer> source = selectedCategoryId != null
+                ? dm.getOffersForCategory(selectedCategoryId)
+                : dm.getActiveOffers();
+
+        String q = searchQuery.toLowerCase(Locale.ROOT);
+        List<ShopOffer> filtered = new ArrayList<>();
+        for (ShopOffer offer : source) {
+            ShopService.OfferRuntimeState st = offerStates.get(offer.id());
+            if (st != null) {
+                if (!st.unlocked() && offer.rules().hideWhenLocked()) {
+                    continue;
+                }
+                if (st.isSoldOut() && offer.rules().hideWhenSoldOut()) {
+                    continue;
+                }
+            }
+            if (!q.isEmpty()) {
+                boolean match = offer.getResolvedTitle().toLowerCase(Locale.ROOT).contains(q)
+                        || offer.getLocalizedDescription().toLowerCase(Locale.ROOT).contains(q)
+                        || offer.id().toString().toLowerCase(Locale.ROOT).contains(q);
+                if (!match) {
+                    continue;
+                }
+            }
+            filtered.add(offer);
+        }
+
+        Collator collator = Collator.getInstance(Locale.getDefault());
+        Comparator<ShopOffer> byName = (a, b) -> collator.compare(a.getResolvedTitle(), b.getResolvedTitle());
+
+        if (sortMode == SortMode.NAME) {
+            filtered.sort(byName.thenComparing(o -> o.id().toString()));
+        } else {
+            filtered.sort(Comparator
+                    .comparingInt((ShopOffer o) -> computeSmartTier(o))
+                    .thenComparingInt(ShopOffer::sortOrder)
+                    .thenComparing(byName));
+        }
+        return filtered;
+    }
+
+    private int computeSmartTier(ShopOffer offer) {
+        ShopService.OfferRuntimeState st = offerStates.get(offer.id());
+        boolean fav = favorites.contains(offer.id());
+        boolean blocked = isOfferHardBlocked(st);
+        boolean affordable = !blocked && canAffordSingle(offer, st);
+
+        if (fav && affordable) return 0;
+        if (fav && !blocked) return 1;
+        if (fav) return 2;
+        if (affordable) return 3;
+        if (!blocked) return 4;
+        return 5;
+    }
+
+    private boolean isOfferHardBlocked(@Nullable ShopService.OfferRuntimeState st) {
+        if (st == null) {
+            return false;
+        }
+        return !st.unlocked() || !st.accountAllowed() || st.isSoldOut() || st.cooldownRemainingSec() > 0L;
+    }
+
+    private boolean canAffordSingle(ShopOffer offer, @Nullable ShopService.OfferRuntimeState st) {
+        int used = st != null ? st.usedCount() : 0;
+        if (offer.currencyInput() > 0L) {
+            long cost = offer.rules().priceScaling().computeSingleCost(offer.currencyInput(), used);
+            if (getActiveBalance() < cost) {
+                return false;
+            }
+        }
+        for (ItemRequirement req : offer.itemInputs()) {
+            if (ShopService.countMatchingItems(player.getInventory(), req) < req.count()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private int computeMaxAffordable(ShopOffer offer, @Nullable ShopService.OfferRuntimeState st) {
+        int max = offer.rules().allowBulk() ? offer.rules().maxPerTransaction() : 1;
+        if (st != null && st.hasLimit()) {
+            max = Math.min(max, st.remainingUses());
+        }
+        for (ItemRequirement req : offer.itemInputs()) {
+            int have = ShopService.countMatchingItems(player.getInventory(), req);
+            max = Math.min(max, have / Math.max(1, req.count()));
+        }
+        if (offer.currencyInput() > 0L) {
+            int used = st != null ? st.usedCount() : 0;
+            long bal = getActiveBalance();
+            int canPayCount = 0;
+            long running = 0L;
+            for (int i = 0; i < max; i++) {
+                long step = offer.rules().priceScaling().computeSingleCost(offer.currencyInput(), used + i);
+                if (running + step > bal) {
+                    break;
+                }
+                running += step;
+                canPayCount++;
+            }
+            max = Math.min(max, canPayCount);
+        }
+        return Math.max(1, max);
+    }
+
+    private int getPrimaryItemCount(ShopOffer offer) {
+        if (!offer.itemOutputs().isEmpty()) {
+            return offer.itemOutputs().get(0).count();
+        }
+        if (!offer.itemInputs().isEmpty()) {
+            return offer.itemInputs().get(0).count();
+        }
+        return 1;
+    }
+
+    private String buildLimitHint(@Nullable ShopService.OfferRuntimeState st) {
+        if (st == null) {
+            return "";
+        }
+        if (!st.unlocked()) {
+            return Component.translatable("nekoshop.ui.locked_short").getString();
+        }
+        if (st.isSoldOut()) {
+            return Component.translatable("nekoshop.ui.sold_out_short").getString();
+        }
+        if (st.hasLimit()) {
+            return st.remainingUses() + "/" + st.maxUses();
+        }
+        return "";
+    }
+
+    private long getActiveBalance() {
+        return (activeAccount == AccountType.TEAM && hasTeam) ? teamBalance : personalBalance;
+    }
+
+    private static IGuiTexture makeFlatBtnTex(String label, int bgColor, int borderColor, int textColor) {
+        return new GuiTextureGroup(
+                new ColorRectTexture(bgColor),
+                new ColorBorderTexture(1, borderColor),
+                new TextTexture(label, textColor).setDropShadow(true)
+        );
+    }
+
+    private static String truncate(String s, int maxChars) {
+        if (s == null) return "";
+        return s.length() <= maxChars ? s : s.substring(0, Math.max(1, maxChars - 2)) + "..";
+    }
+
+    private static String formatDuration(long totalSeconds) {
+        if (totalSeconds < 60) {
+            return totalSeconds + "s";
+        }
+        long hours = totalSeconds / 3600;
+        long mins = (totalSeconds % 3600) / 60;
+        long secs = totalSeconds % 60;
+        if (hours >= 24) {
+            long days = hours / 24;
+            long remH = hours % 24;
+            return days + "d " + remH + "h";
+        }
+        if (hours > 0) {
+            return String.format(Locale.ROOT, "%dh %02dm", hours, mins);
+        }
+        return String.format(Locale.ROOT, "%dm %02ds", mins, secs);
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "category": "nekoshop:barter",
+  "name": "nekoshop.dev.offer.barter_coal_to_iron",
+  "description": "nekoshop.dev.offer.barter_coal_to_iron.desc",
+  "type": "barter",
+  "sort_order": 10,
+  "inputs": {
+    "items": [
+      { "tag": "minecraft:coals", "count": 8 }
+    ]
+  },
+  "outputs": {
+    "items": [
+      { "item": "minecraft:iron_ingot", "count": 2 }
+    ]
+  },
+  "rules": {
+    "allow_bulk": true
+  }
+}

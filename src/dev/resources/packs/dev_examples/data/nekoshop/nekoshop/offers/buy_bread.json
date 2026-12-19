@@ -1,0 +1,21 @@
+{
+  "category": "nekoshop:general",
+  "name": "nekoshop.dev.offer.buy_bread",
+  "description": "nekoshop.dev.offer.buy_bread.desc",
+  "type": "buy",
+  "sort_order": 10,
+  "inputs": {
+    "currency": 5
+  },
+  "outputs": {
+    "items": [
+      { "item": "minecraft:bread", "count": 4 }
+    ]
+  },
+  "rules": {
+    "max_uses": 16,
+    "limit_scope": "player",
+    "reset_policy": "daily",
+    "allow_bulk": true
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "category": "nekoshop:barter",
+  "name": "nekoshop.dev.offer.barter_rotten_flesh_to_leather",
+  "description": "nekoshop.dev.offer.barter_rotten_flesh_to_leather.desc",
+  "type": "barter",
+  "sort_order": 20,
+  "inputs": {
+    "items": [
+      { "item": "minecraft:rotten_flesh", "count": 6 }
+    ]
+  },
+  "outputs": {
+    "items": [
+      { "item": "minecraft:leather", "count": 2 }
+    ]
+  },
+  "rules": {
+    "max_uses": 32,
+    "limit_scope": "player",
+    "reset_policy": "interval",
+    "reset_interval_seconds": 1800,
+    "align_fixed_reset_window": false,
+    "allow_bulk": true
+  }
+}

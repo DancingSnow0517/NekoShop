@@ -1,0 +1,11 @@
+{
+  "shop": {
+    "group": "ftblibrary:info",
+    "icon": "nekoshop:textures/item/shop_terminal.png",
+    "x": 650,
+    "click": "nekoshop:open_shop",
+    "required_server_mods": [
+      "nekoshop"
+    ]
+  }
+}

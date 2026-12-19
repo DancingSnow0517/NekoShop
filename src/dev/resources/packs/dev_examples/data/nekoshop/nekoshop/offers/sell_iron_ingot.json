@@ -1,0 +1,18 @@
+{
+  "category": "nekoshop:recycle",
+  "name": "nekoshop.dev.offer.sell_iron_ingot",
+  "description": "nekoshop.dev.offer.sell_iron_ingot.desc",
+  "type": "sell",
+  "sort_order": 10,
+  "inputs": {
+    "items": [
+      { "item": "minecraft:iron_ingot", "count": 4 }
+    ]
+  },
+  "outputs": {
+    "currency": 20
+  },
+  "rules": {
+    "allow_bulk": true
+  }
+}
