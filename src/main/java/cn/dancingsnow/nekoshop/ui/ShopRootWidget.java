@@ -2,6 +2,8 @@ package cn.dancingsnow.nekoshop.ui;
 
 import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.NekoShopConfig.DisplayMode;
+import cn.dancingsnow.nekoshop.NekoShopConfig.SortMode;
 import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
@@ -102,16 +104,6 @@ public class ShopRootWidget extends WidgetGroup {
     private static final ResourceTexture ICON_SORT_SMART = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/sort_smart.png");
     private static final ResourceTexture ICON_SORT_NAME = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/sort_name.png");
 
-    private enum DisplayMode {
-        LIST,
-        CARD
-    }
-
-    private enum SortMode {
-        SMART,
-        NAME
-    }
-
     private final Player player;
 
     // Synced state (server -> client)
@@ -177,6 +169,10 @@ public class ShopRootWidget extends WidgetGroup {
         super(0, 0, GUI_WIDTH, GUI_HEIGHT);
         this.player = player;
 
+        if (player != null && player.level().isClientSide) {
+            loadClientPreferences();
+        }
+
         setBackground(new GuiTextureGroup(
                 new ColorRectTexture(COL_SHELL_BG),
                 new ColorBorderTexture(1, COL_SHELL_BORDER)
@@ -184,6 +180,12 @@ public class ShopRootWidget extends WidgetGroup {
 
         buildMainLayout();
         buildWithdrawModal();
+    }
+
+    private void loadClientPreferences() {
+        this.displayMode = NekoShopConfig.getClientDisplayMode();
+        this.sortMode = NekoShopConfig.getClientSortMode();
+        this.selectedCategoryId = NekoShopConfig.getClientSelectedCategory();
     }
 
     private void buildMainLayout() {
@@ -214,7 +216,8 @@ public class ShopRootWidget extends WidgetGroup {
         // Side-by-side Personal & Team account icon buttons (top-left of balance box)
         personalAccountBtn = new ButtonWidget(8, 176, 14, 14, cd -> {
             if (cd.isRemote && !withdrawModalOpen && activeAccount != AccountType.PERSONAL) {
-                sendSwitchAccount(AccountType.PERSONAL);
+                NekoShopConfig.setClientPreferredAccount(AccountType.PERSONAL);
+                sendSwitchAccount(AccountType.PERSONAL, false);
             }
         });
         personalAccountBtn.setClientSideWidget();
@@ -232,7 +235,8 @@ public class ShopRootWidget extends WidgetGroup {
                     return;
                 }
                 if (activeAccount != AccountType.TEAM) {
-                    sendSwitchAccount(AccountType.TEAM);
+                    NekoShopConfig.setClientPreferredAccount(AccountType.TEAM);
+                    sendSwitchAccount(AccountType.TEAM, false);
                 }
             }
         });
@@ -282,6 +286,7 @@ public class ShopRootWidget extends WidgetGroup {
         sortModeBtn = new ButtonWidget(313, 10, 16, 16, cd -> {
             if (cd.isRemote && !withdrawModalOpen) {
                 sortMode = (sortMode == SortMode.SMART) ? SortMode.NAME : SortMode.SMART;
+                NekoShopConfig.setClientSortMode(sortMode);
                 updateHeaderButtons();
                 rebuildOfferList(false);
             }
@@ -293,6 +298,7 @@ public class ShopRootWidget extends WidgetGroup {
         viewModeBtn = new ButtonWidget(333, 10, 16, 16, cd -> {
             if (cd.isRemote && !withdrawModalOpen) {
                 displayMode = (displayMode == DisplayMode.LIST) ? DisplayMode.CARD : DisplayMode.LIST;
+                NekoShopConfig.setClientDisplayMode(displayMode);
                 updateHeaderButtons();
                 rebuildOfferList(false);
             }
@@ -388,6 +394,11 @@ public class ShopRootWidget extends WidgetGroup {
     public void readInitialData(FriendlyByteBuf buffer) {
         super.readInitialData(buffer);
         readStateFromBuffer(buffer);
+        if (teamFeatureEnabled && hasTeam
+                && NekoShopConfig.getClientPreferredAccount() == AccountType.TEAM
+                && activeAccount != AccountType.TEAM) {
+            sendSwitchAccount(AccountType.TEAM, true);
+        }
         refreshAllClientViews(true);
     }
 
@@ -434,13 +445,18 @@ public class ShopRootWidget extends WidgetGroup {
         switch (id) {
             case ACTION_SET_ACCOUNT -> {
                 AccountType requested = buffer.readEnum(AccountType.class);
+                boolean silent = buffer.readBoolean();
                 Optional<TeamBridge.TeamInfo> team = TeamBridge.getTeamInfo(serverPlayer);
                 if (requested == AccountType.TEAM && team.isPresent()) {
                     activeAccount = AccountType.TEAM;
-                    sendToast(true, Component.translatable("nekoshop.msg.switched_team", team.get().teamName()));
+                    if (!silent) {
+                        sendToast(true, Component.translatable("nekoshop.msg.switched_team", team.get().teamName()));
+                    }
                 } else {
                     activeAccount = AccountType.PERSONAL;
-                    sendToast(true, Component.translatable("nekoshop.msg.switched_personal"));
+                    if (!silent) {
+                        sendToast(true, Component.translatable("nekoshop.msg.switched_personal"));
+                    }
                 }
                 forceNextSync = true;
             }
@@ -623,8 +639,11 @@ public class ShopRootWidget extends WidgetGroup {
 
     // ==================== CLIENT ACTIONS ====================
 
-    private void sendSwitchAccount(AccountType target) {
-        writeClientAction(ACTION_SET_ACCOUNT, buf -> buf.writeEnum(target));
+    private void sendSwitchAccount(AccountType target, boolean silent) {
+        writeClientAction(ACTION_SET_ACCOUNT, buf -> {
+            buf.writeEnum(target);
+            buf.writeBoolean(silent);
+        });
     }
 
     private void sendExecuteOffer(ResourceLocation offerId, int qty) {
@@ -941,6 +960,7 @@ public class ShopRootWidget extends WidgetGroup {
                 allSelected,
                 () -> {
                     selectedCategoryId = null;
+                    NekoShopConfig.setClientSelectedCategory(null);
                     rebuildCategoryList(true);
                     rebuildOfferList(false);
                 },
@@ -960,6 +980,7 @@ public class ShopRootWidget extends WidgetGroup {
                     sel,
                     () -> {
                         selectedCategoryId = cat.id();
+                        NekoShopConfig.setClientSelectedCategory(cat.id());
                         rebuildCategoryList(true);
                         rebuildOfferList(false);
                     },

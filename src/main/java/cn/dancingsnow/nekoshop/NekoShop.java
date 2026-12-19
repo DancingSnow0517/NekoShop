@@ -46,6 +46,7 @@ public class NekoShop {
         IEventBus modBus = context.getModEventBus();
 
         context.registerConfig(ModConfig.Type.SERVER, NekoShopConfig.SERVER_SPEC);
+        context.registerConfig(ModConfig.Type.CLIENT, NekoShopConfig.CLIENT_SPEC);
         ModItems.register(modBus);
         ModCreativeTabs.register(modBus);
 
