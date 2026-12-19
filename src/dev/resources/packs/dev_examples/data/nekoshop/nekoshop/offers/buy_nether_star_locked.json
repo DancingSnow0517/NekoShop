@@ -1,0 +1,23 @@
+{
+  "category": "nekoshop:general",
+  "name": "nekoshop.dev.offer.buy_nether_star_locked",
+  "description": "nekoshop.dev.offer.buy_nether_star_locked.desc",
+  "inputs": {
+    "currency": 500
+  },
+  "outputs": {
+    "item": {
+      "item": "minecraft:nether_star",
+      "count": 1
+    }
+  },
+  "rules": {
+    "require_unlock": true,
+    "lock_hint": "nekoshop.dev.lock.nether_star_hint",
+    "max_uses": 3,
+    "limit_scope": "player",
+    "reset_policy": "daily",
+    "allow_bulk": false
+  },
+  "sort_order": 50
+}

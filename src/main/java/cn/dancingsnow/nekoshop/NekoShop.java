@@ -2,6 +2,7 @@ package cn.dancingsnow.nekoshop;
 
 import cn.dancingsnow.nekoshop.client.ShopTerminalClientExtensions;
 import cn.dancingsnow.nekoshop.compat.FtbLibraryClientCompat;
+import cn.dancingsnow.nekoshop.compat.QuestBridge;
 import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.economy.ShopSavedData;
@@ -62,6 +63,7 @@ public class NekoShop {
         event.enqueueWork(() -> {
             NekoShopNetwork.register();
             ShopUIFactory.register();
+            QuestBridge.init();
         });
     }
 

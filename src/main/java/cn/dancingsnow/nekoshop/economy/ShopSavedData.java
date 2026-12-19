@@ -11,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,6 +34,9 @@ public final class ShopSavedData extends SavedData {
 
     // Player UUID -> Favorite Offer IDs
     private final Map<UUID, Set<ResourceLocation>> favorites = new HashMap<>();
+
+    // Player UUID -> Unlocked Offer / Unlock Keys
+    private final Map<UUID, Set<ResourceLocation>> playerUnlocks = new HashMap<>();
 
     private long changeCounter = 0L;
 
@@ -139,6 +143,44 @@ public final class ShopSavedData extends SavedData {
         return added;
     }
 
+    public boolean isUnlocked(UUID playerId, ResourceLocation unlockKey) {
+        Set<ResourceLocation> set = playerUnlocks.get(playerId);
+        return set != null && set.contains(unlockKey);
+    }
+
+    public boolean unlock(UUID playerId, ResourceLocation unlockKey) {
+        if (playerId == null || unlockKey == null) {
+            return false;
+        }
+        Set<ResourceLocation> set = playerUnlocks.computeIfAbsent(playerId, k -> new LinkedHashSet<>());
+        if (set.add(unlockKey)) {
+            markChanged();
+            return true;
+        }
+        return false;
+    }
+
+    public int unlockForAll(Collection<UUID> playerIds, ResourceLocation unlockKey) {
+        if (playerIds == null || playerIds.isEmpty() || unlockKey == null) {
+            return 0;
+        }
+        int newlyUnlocked = 0;
+        for (UUID id : playerIds) {
+            if (id != null && playerUnlocks.computeIfAbsent(id, k -> new LinkedHashSet<>()).add(unlockKey)) {
+                newlyUnlocked++;
+            }
+        }
+        if (newlyUnlocked > 0) {
+            markChanged();
+        }
+        return newlyUnlocked;
+    }
+
+    public Set<ResourceLocation> getUnlocks(UUID playerId) {
+        Set<ResourceLocation> set = playerUnlocks.get(playerId);
+        return set == null ? Collections.emptySet() : Collections.unmodifiableSet(set);
+    }
+
     @Override
     public CompoundTag save(CompoundTag tag) {
         CompoundTag balancesTag = new CompoundTag();
@@ -170,6 +212,18 @@ public final class ShopSavedData extends SavedData {
             }
         }
         tag.put("Favorites", favTag);
+
+        CompoundTag unlocksTag = new CompoundTag();
+        for (Map.Entry<UUID, Set<ResourceLocation>> entry : playerUnlocks.entrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                ListTag list = new ListTag();
+                for (ResourceLocation rl : entry.getValue()) {
+                    list.add(StringTag.valueOf(rl.toString()));
+                }
+                unlocksTag.put(entry.getKey().toString(), list);
+            }
+        }
+        tag.put("PlayerUnlocks", unlocksTag);
         return tag;
     }
 
@@ -213,6 +267,25 @@ public final class ShopSavedData extends SavedData {
                 }
                 if (!set.isEmpty()) {
                     data.favorites.put(uuid, set);
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        CompoundTag unlocksTag = tag.getCompound("PlayerUnlocks");
+        for (String uuidStr : unlocksTag.getAllKeys()) {
+            try {
+                UUID uuid = UUID.fromString(uuidStr);
+                ListTag list = unlocksTag.getList(uuidStr, Tag.TAG_STRING);
+                Set<ResourceLocation> set = new LinkedHashSet<>();
+                for (int i = 0; i < list.size(); i++) {
+                    ResourceLocation rl = ResourceLocation.tryParse(list.getString(i));
+                    if (rl != null) {
+                        set.add(rl);
+                    }
+                }
+                if (!set.isEmpty()) {
+                    data.playerUnlocks.put(uuid, set);
                 }
             } catch (Exception ignored) {
             }

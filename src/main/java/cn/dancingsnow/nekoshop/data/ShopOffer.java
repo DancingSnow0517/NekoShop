@@ -23,6 +23,7 @@ import java.util.Locale;
 public record ShopOffer(
         ResourceLocation id,
         ResourceLocation categoryId,
+        @Nullable ResourceLocation groupId,
         String displayName,
         String description,
         OfferType type,
@@ -171,6 +172,9 @@ public record ShopOffer(
 
     public static ShopOffer fromJson(ResourceLocation id, JsonObject obj) {
         ResourceLocation categoryId = ResourceLocation.parse(GsonHelper.getAsString(obj, "category", "nekoshop:general"));
+        ResourceLocation groupId = obj.has("group") && !obj.get("group").isJsonNull()
+                ? ResourceLocation.parse(GsonHelper.getAsString(obj, "group"))
+                : null;
         String displayName = GsonHelper.getAsString(obj, "name", "");
         String description = GsonHelper.getAsString(obj, "description", "");
         String rawType = obj.has("type") ? GsonHelper.getAsString(obj, "type") : null;
@@ -210,7 +214,7 @@ public record ShopOffer(
         boolean enabled = GsonHelper.getAsBoolean(obj, "enabled", true);
 
         return new ShopOffer(
-                id, categoryId, displayName, description, type,
+                id, categoryId, groupId, displayName, description, type,
                 Math.max(0L, curIn), List.copyOf(itemIn),
                 Math.max(0L, curOut), List.copyOf(itemOut),
                 rules, sortOrder, enabled
@@ -256,6 +260,10 @@ public record ShopOffer(
     public void toNetwork(FriendlyByteBuf buf) {
         buf.writeResourceLocation(id);
         buf.writeResourceLocation(categoryId);
+        buf.writeBoolean(groupId != null);
+        if (groupId != null) {
+            buf.writeResourceLocation(groupId);
+        }
         buf.writeUtf(displayName);
         buf.writeUtf(description);
         buf.writeEnum(type);
@@ -273,6 +281,7 @@ public record ShopOffer(
     public static ShopOffer fromNetwork(FriendlyByteBuf buf) {
         ResourceLocation id = buf.readResourceLocation();
         ResourceLocation categoryId = buf.readResourceLocation();
+        ResourceLocation groupId = buf.readBoolean() ? buf.readResourceLocation() : null;
         String displayName = buf.readUtf();
         String description = buf.readUtf();
         OfferType type = buf.readEnum(OfferType.class);
@@ -292,7 +301,7 @@ public record ShopOffer(
         boolean enabled = buf.readBoolean();
 
         return new ShopOffer(
-                id, categoryId, displayName, description, type,
+                id, categoryId, groupId, displayName, description, type,
                 curIn, List.copyOf(itemIn), curOut, List.copyOf(itemOut),
                 rules, sortOrder, enabled
         );

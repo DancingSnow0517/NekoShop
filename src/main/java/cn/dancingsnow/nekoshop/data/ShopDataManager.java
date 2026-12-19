@@ -38,12 +38,14 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
     // Merged physical coins (auto-discovered PhysicalCoinItem subclasses + datapack coins)
     private volatile List<PhysicalCoinEntry> allPhysicalCoins = List.of();
     private volatile Map<ResourceLocation, ShopCategory> categories = Map.of();
+    private volatile Map<ResourceLocation, OfferGroup> groups = Map.of();
     private volatile Map<ResourceLocation, ShopOffer> offers = Map.of();
     private volatile int revision = 0;
 
     public record LoadedSnapshot(
             List<PhysicalCoinEntry> datapackCoins,
             Map<ResourceLocation, ShopCategory> categories,
+            Map<ResourceLocation, OfferGroup> groups,
             Map<ResourceLocation, ShopOffer> offers
     ) {
     }
@@ -63,27 +65,32 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
         Map<ResourceLocation, ShopCategory> loadedCategories = loadFolder(
                 resourceManager, "nekoshop/categories", ShopCategory::fromJson
         );
+        Map<ResourceLocation, OfferGroup> loadedGroups = loadFolder(
+                resourceManager, "nekoshop/groups", OfferGroup::fromJson
+        );
         Map<ResourceLocation, ShopOffer> loadedOffers = loadFolder(
                 resourceManager, "nekoshop/offers", ShopOffer::fromJson
         );
-        return new LoadedSnapshot(List.copyOf(loadedCoins.values()), loadedCategories, loadedOffers);
+        return new LoadedSnapshot(List.copyOf(loadedCoins.values()), loadedCategories, loadedGroups, loadedOffers);
     }
 
     @Override
     protected void apply(LoadedSnapshot snapshot, ResourceManager resourceManager, ProfilerFiller profiler) {
-        applySnapshot(snapshot.datapackCoins(), snapshot.categories().values(), snapshot.offers().values());
-        LOGGER.info("NekoShop loaded {} physical coins ({} from datapack), {} categories, {} offers",
-                allPhysicalCoins.size(), datapackCoins.size(), categories.size(), offers.size());
+        applySnapshot(snapshot.datapackCoins(), snapshot.categories().values(), snapshot.groups().values(), snapshot.offers().values());
+        LOGGER.info("NekoShop loaded {} physical coins ({} from datapack), {} categories, {} groups, {} offers",
+                allPhysicalCoins.size(), datapackCoins.size(), categories.size(), groups.size(), offers.size());
     }
 
     public void applyClientSync(List<PhysicalCoinEntry> syncedDatapackCoins,
                                 List<ShopCategory> syncedCategories,
+                                List<OfferGroup> syncedGroups,
                                 List<ShopOffer> syncedOffers) {
-        applySnapshot(syncedDatapackCoins, syncedCategories, syncedOffers);
+        applySnapshot(syncedDatapackCoins, syncedCategories, syncedGroups, syncedOffers);
     }
 
     private void applySnapshot(Collection<PhysicalCoinEntry> datapackCoinList,
                                Collection<ShopCategory> categoryList,
+                               Collection<OfferGroup> groupList,
                                Collection<ShopOffer> offerList) {
         List<PhysicalCoinEntry> dpCoins = new ArrayList<>(datapackCoinList);
         this.datapackCoins = List.copyOf(dpCoins);
@@ -96,6 +103,12 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
                         .thenComparing(c -> c.id().toString()))
                 .forEach(c -> catMap.put(c.id(), c));
 
+        Map<ResourceLocation, OfferGroup> groupMap = new LinkedHashMap<>();
+        groupList.stream()
+                .sorted(Comparator.comparingInt(OfferGroup::sortOrder)
+                        .thenComparing(g -> g.id().toString()))
+                .forEach(g -> groupMap.put(g.id(), g));
+
         Map<ResourceLocation, ShopOffer> offerMap = new LinkedHashMap<>();
         offerList.stream()
                 .filter(ShopOffer::enabled)
@@ -104,6 +117,7 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
                 .forEach(o -> offerMap.put(o.id(), o));
 
         this.categories = Map.copyOf(catMap);
+        this.groups = Map.copyOf(groupMap);
         this.offers = Map.copyOf(offerMap);
         this.revision++;
     }
@@ -237,6 +251,25 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
     @Nullable
     public ShopCategory getCategory(ResourceLocation id) {
         return categories.get(id);
+    }
+
+    public List<OfferGroup> getGroups() {
+        return List.copyOf(groups.values());
+    }
+
+    @Nullable
+    public OfferGroup getGroup(ResourceLocation id) {
+        return groups.get(id);
+    }
+
+    public int countOffersInGroup(ResourceLocation groupId) {
+        int count = 0;
+        for (ShopOffer o : offers.values()) {
+            if (groupId.equals(o.groupId())) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public List<ShopOffer> getActiveOffers() {

@@ -148,14 +148,16 @@ dependencies {
         transitive = false
     }
 
-    // Optional FTB Teams & FTB Library integration (compile-only + local dev runtime)
+    // Optional FTB Teams, FTB Library & FTB Quests integration (compile-only + local dev runtime)
     modCompileOnly "dev.architectury:architectury-forge:${architectury_version}"
     modCompileOnly "dev.ftb.mods:ftb-library-forge:${ftb_library_version}"
     modCompileOnly "dev.ftb.mods:ftb-teams-forge:${ftb_teams_version}"
+    modCompileOnly "dev.ftb.mods:ftb-quests-forge:${ftb_quests_version}"
 
     modLocalRuntime "dev.architectury:architectury-forge:${architectury_version}"
     modLocalRuntime "dev.ftb.mods:ftb-library-forge:${ftb_library_version}"
     modLocalRuntime "dev.ftb.mods:ftb-teams-forge:${ftb_teams_version}"
+    modLocalRuntime "dev.ftb.mods:ftb-quests-forge:${ftb_quests_version}"
 }
 
 // Uncomment the lines below if you wish to configure mixin. The mixin file should be named modid.mixins.json.

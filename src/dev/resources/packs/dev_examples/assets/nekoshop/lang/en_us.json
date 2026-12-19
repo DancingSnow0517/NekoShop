@@ -21,5 +21,16 @@
   "nekoshop.dev.offer.sell_iron_ingot": "Sell Iron Ingots",
   "nekoshop.dev.offer.sell_iron_ingot.desc": "Sell iron ingots directly into your active virtual currency account.",
   "nekoshop.dev.offer.sell_emerald": "Sell Emeralds (Team Daily)",
-  "nekoshop.dev.offer.sell_emerald.desc": "High-value emerald recycling with a team-shared daily quota."
+  "nekoshop.dev.offer.sell_emerald.desc": "High-value emerald recycling with a team-shared daily quota.",
+
+  "nekoshop.dev.group.saplings": "Sapling Bundle Group",
+  "nekoshop.dev.group.saplings.desc": "All sapling offers share a limit of 10 purchases per hour.",
+  "nekoshop.dev.offer.buy_oak_sapling": "Oak Sapling",
+  "nekoshop.dev.offer.buy_spruce_sapling": "Spruce Sapling",
+  "nekoshop.dev.offer.buy_birch_sapling": "Birch Sapling",
+  "nekoshop.dev.offer.buy_jungle_sapling": "Jungle Sapling",
+  "nekoshop.dev.offer.buy_sapling.desc": "Part of the Sapling Bundle Group; shares quota with all sibling saplings.",
+  "nekoshop.dev.offer.buy_nether_star_locked": "Nether Star (Quest Unlock)",
+  "nekoshop.dev.offer.buy_nether_star_locked.desc": "Unlocked via an FTB Quests reward. Limited to 3 per day once unlocked.",
+  "nekoshop.dev.lock.nether_star_hint": "Hint: Configure an FTB Quests 'Unlock Shop Offer' reward targeting nekoshop:buy_nether_star_locked."
 }

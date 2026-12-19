@@ -1,0 +1,11 @@
+{
+  "name": "nekoshop.dev.group.saplings",
+  "description": "nekoshop.dev.group.saplings.desc",
+  "max_uses": 10,
+  "limit_scope": "player",
+  "reset_policy": "interval",
+  "reset_interval_seconds": 3600,
+  "align_fixed_reset_window": false,
+  "highlight_color": "#55FFAA",
+  "sort_order": 15
+}

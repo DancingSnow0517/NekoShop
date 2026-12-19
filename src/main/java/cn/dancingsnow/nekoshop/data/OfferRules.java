@@ -6,8 +6,8 @@ import com.google.gson.JsonObject;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
-import javax.annotation.Nullable;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,6 +25,10 @@ public record OfferRules(
         @Nullable ResourceLocation requiredAdvancement,
         int minPermissionLevel,
         List<ResourceLocation> allowedDimensions,
+        boolean requireUnlock,
+        @Nullable ResourceLocation unlockKey,
+        String lockHint,
+        @Nullable String requiredFtbQuest,
         boolean hideWhenLocked,
         boolean hideWhenSoldOut,
         boolean allowBulk,
@@ -36,6 +40,7 @@ public record OfferRules(
             0L, true, 1, 0L,
             AccountPolicy.ANY, PriceScaling.NONE,
             null, 0, List.of(),
+            false, null, "", null,
             false, false, true, 64, false
     );
 
@@ -162,6 +167,10 @@ public record OfferRules(
         return maxUses > 0 && limitScope != LimitScope.NONE;
     }
 
+    public ResourceLocation resolveUnlockKey(ResourceLocation offerId) {
+        return unlockKey != null ? unlockKey : offerId;
+    }
+
     public static OfferRules fromJson(@Nullable JsonObject obj) {
         if (obj == null) {
             return DEFAULT;
@@ -193,6 +202,20 @@ public record OfferRules(
                 }
             }
         }
+        boolean requireUnlock = GsonHelper.getAsBoolean(obj, "require_unlock", false);
+        ResourceLocation unlockKey = obj.has("unlock_key") && !obj.get("unlock_key").isJsonNull()
+                ? ResourceLocation.parse(GsonHelper.getAsString(obj, "unlock_key"))
+                : null;
+        if (unlockKey != null && !obj.has("require_unlock")) {
+            requireUnlock = true;
+        }
+        String lockHint = GsonHelper.getAsString(obj, "lock_hint", "");
+        String reqQuest = obj.has("required_ftb_quest") && !obj.get("required_ftb_quest").isJsonNull()
+                ? GsonHelper.getAsString(obj, "required_ftb_quest").trim()
+                : null;
+        if (reqQuest != null && reqQuest.isEmpty()) {
+            reqQuest = null;
+        }
         boolean hideLocked = GsonHelper.getAsBoolean(obj, "hide_when_locked", false);
         boolean hideSoldOut = GsonHelper.getAsBoolean(obj, "hide_when_sold_out", false);
         boolean allowBulk = GsonHelper.getAsBoolean(obj, "allow_bulk", true);
@@ -201,6 +224,7 @@ public record OfferRules(
         return new OfferRules(
                 maxUses, scope, resetPolicy, resetIntervalSeconds, alignFixed, mcDayInterval,
                 cooldownSeconds, accountPolicy, scaling, reqAdv, minPerm, List.copyOf(dims),
+                requireUnlock, unlockKey, lockHint, reqQuest,
                 hideLocked, hideSoldOut, allowBulk, maxPerTx, dropOverflow
         );
     }
@@ -223,6 +247,16 @@ public record OfferRules(
         buf.writeVarInt(allowedDimensions.size());
         for (ResourceLocation dim : allowedDimensions) {
             buf.writeResourceLocation(dim);
+        }
+        buf.writeBoolean(requireUnlock);
+        buf.writeBoolean(unlockKey != null);
+        if (unlockKey != null) {
+            buf.writeResourceLocation(unlockKey);
+        }
+        buf.writeUtf(lockHint);
+        buf.writeBoolean(requiredFtbQuest != null);
+        if (requiredFtbQuest != null) {
+            buf.writeUtf(requiredFtbQuest);
         }
         buf.writeBoolean(hideWhenLocked);
         buf.writeBoolean(hideWhenSoldOut);
@@ -248,6 +282,10 @@ public record OfferRules(
         for (int i = 0; i < dimCount; i++) {
             dims.add(buf.readResourceLocation());
         }
+        boolean requireUnlock = buf.readBoolean();
+        ResourceLocation unlockKey = buf.readBoolean() ? buf.readResourceLocation() : null;
+        String lockHint = buf.readUtf();
+        String reqQuest = buf.readBoolean() ? buf.readUtf() : null;
         boolean hideLocked = buf.readBoolean();
         boolean hideSoldOut = buf.readBoolean();
         boolean allowBulk = buf.readBoolean();
@@ -256,6 +294,7 @@ public record OfferRules(
         return new OfferRules(
                 maxUses, scope, resetPolicy, resetIntervalSeconds, alignFixed, mcDayInterval,
                 cooldownSeconds, accountPolicy, scaling, reqAdv, minPerm, List.copyOf(dims),
+                requireUnlock, unlockKey, lockHint, reqQuest,
                 hideLocked, hideSoldOut, allowBulk, maxPerTx, dropOverflow
         );
     }

@@ -4,6 +4,7 @@ import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.NekoShopConfig;
 import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
+import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.OfferRules;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
@@ -132,6 +133,8 @@ public class ShopRootWidget extends WidgetGroup {
     // Client UI state
     @Nullable
     private ResourceLocation selectedCategoryId = null;
+    @Nullable
+    private ResourceLocation hoveredGroupId = null;
     private DisplayMode displayMode = DisplayMode.LIST;
     private SortMode sortMode = SortMode.SMART;
     private String searchQuery = "";
@@ -139,6 +142,9 @@ public class ShopRootWidget extends WidgetGroup {
     private long smartWithdrawAmount = 100L;
     private long transferAmount = 10L;
     private int lastDatapackRevision = -1;
+    private int lastRenderedCategoryHash = Integer.MIN_VALUE;
+    private int lastRenderedOfferListHash = Integer.MIN_VALUE;
+    private int lastRenderedModalHash = Integer.MIN_VALUE;
 
     // Floating toast notification
     private String toastText = "";
@@ -255,8 +261,11 @@ public class ShopRootWidget extends WidgetGroup {
         addWidget(searchBoxBg);
 
         searchField = new TextFieldWidget(103, 14, 168, 10, () -> searchQuery, val -> {
-            searchQuery = val == null ? "" : val.trim();
-            rebuildOfferList();
+            String next = val == null ? "" : val.trim();
+            if (!next.equals(searchQuery)) {
+                searchQuery = next;
+                rebuildOfferList(false);
+            }
         });
         searchField.setClientSideWidget();
         searchField.setBordered(false);
@@ -268,7 +277,7 @@ public class ShopRootWidget extends WidgetGroup {
             if (cd.isRemote && !withdrawModalOpen) {
                 sortMode = (sortMode == SortMode.SMART) ? SortMode.NAME : SortMode.SMART;
                 updateHeaderButtons();
-                rebuildOfferList();
+                rebuildOfferList(false);
             }
         });
         sortModeBtn.setClientSideWidget();
@@ -279,7 +288,7 @@ public class ShopRootWidget extends WidgetGroup {
             if (cd.isRemote && !withdrawModalOpen) {
                 displayMode = (displayMode == DisplayMode.LIST) ? DisplayMode.CARD : DisplayMode.LIST;
                 updateHeaderButtons();
-                rebuildOfferList();
+                rebuildOfferList(false);
             }
         });
         viewModeBtn.setClientSideWidget();
@@ -373,7 +382,7 @@ public class ShopRootWidget extends WidgetGroup {
     public void readInitialData(FriendlyByteBuf buffer) {
         super.readInitialData(buffer);
         readStateFromBuffer(buffer);
-        refreshAllClientViews();
+        refreshAllClientViews(true);
     }
 
     @Override
@@ -400,7 +409,7 @@ public class ShopRootWidget extends WidgetGroup {
     public void readUpdateInfo(int id, FriendlyByteBuf buffer) {
         if (id == UPDATE_STATE) {
             readStateFromBuffer(buffer);
-            refreshAllClientViews();
+            refreshAllClientViews(false);
         } else if (id == UPDATE_TOAST) {
             boolean ok = buffer.readBoolean();
             Component msg = buffer.readComponent();
@@ -521,8 +530,10 @@ public class ShopRootWidget extends WidgetGroup {
                 personalBalance, teamBalance, favorites, ShopDataManager.get().getRevision());
         for (Map.Entry<ResourceLocation, ShopService.OfferRuntimeState> e : offerStates.entrySet()) {
             ShopService.OfferRuntimeState s = e.getValue();
-            h = 31 * h + Objects.hash(e.getKey(), s.unlocked(), s.usedCount(), s.maxUses(),
-                    s.secondsUntilReset(), s.cooldownRemainingSec(), s.effectiveTeamScope(),
+            h = 31 * h + Objects.hash(e.getKey(), s.unlocked(), s.lockReasonKey(),
+                    s.usedCount(), s.maxUses(), s.secondsUntilReset(), s.cooldownRemainingSec(), s.effectiveTeamScope(),
+                    s.hasGroupLimit(), s.groupUsedCount(), s.groupMaxUses(),
+                    s.groupSecondsUntilReset(), s.groupCooldownRemainingSec(), s.groupEffectiveTeamScope(),
                     s.accountAllowed(), s.nextCurrencyCost());
         }
         return h;
@@ -553,6 +564,12 @@ public class ShopRootWidget extends WidgetGroup {
             buf.writeVarLong(s.secondsUntilReset());
             buf.writeVarLong(s.cooldownRemainingSec());
             buf.writeBoolean(s.effectiveTeamScope());
+            buf.writeBoolean(s.hasGroupLimit());
+            buf.writeVarInt(s.groupUsedCount());
+            buf.writeVarInt(s.groupMaxUses());
+            buf.writeVarLong(s.groupSecondsUntilReset());
+            buf.writeVarLong(s.groupCooldownRemainingSec());
+            buf.writeBoolean(s.groupEffectiveTeamScope());
             buf.writeBoolean(s.accountAllowed());
             buf.writeVarLong(s.nextCurrencyCost());
         }
@@ -584,10 +601,18 @@ public class ShopRootWidget extends WidgetGroup {
             long resetSec = buf.readVarLong();
             long cdSec = buf.readVarLong();
             boolean effTeam = buf.readBoolean();
+            boolean hasGroupLimit = buf.readBoolean();
+            int groupUsed = buf.readVarInt();
+            int groupMax = buf.readVarInt();
+            long groupResetSec = buf.readVarLong();
+            long groupCdSec = buf.readVarLong();
+            boolean groupEffTeam = buf.readBoolean();
             boolean accOk = buf.readBoolean();
             long nextCost = buf.readVarLong();
             offerStates.put(id, new ShopService.OfferRuntimeState(
-                    unlocked, lockKey, used, max, resetSec, cdSec, effTeam, accOk, nextCost
+                    unlocked, lockKey, used, max, resetSec, cdSec, effTeam,
+                    hasGroupLimit, groupUsed, groupMax, groupResetSec, groupCdSec, groupEffTeam,
+                    accOk, nextCost
             ));
         }
     }
@@ -634,7 +659,7 @@ public class ShopRootWidget extends WidgetGroup {
         } else {
             favorites.add(offerId);
         }
-        rebuildOfferList();
+        rebuildOfferList(true);
         writeClientAction(ACTION_TOGGLE_FAVORITE, buf -> buf.writeResourceLocation(offerId));
     }
 
@@ -647,7 +672,7 @@ public class ShopRootWidget extends WidgetGroup {
         int rev = ShopDataManager.get().getRevision();
         if (rev != lastDatapackRevision) {
             lastDatapackRevision = rev;
-            refreshAllClientViews();
+            refreshAllClientViews(true);
         }
     }
 
@@ -664,6 +689,21 @@ public class ShopRootWidget extends WidgetGroup {
     @Override
     @OnlyIn(Dist.CLIENT)
     public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        // Compute hovered group BEFORE rendering children so all group siblings glow on the exact same frame
+        hoveredGroupId = null;
+        if (!withdrawModalOpen && offerListWidget.isActive() && offerListWidget.isMouseOverElement(mouseX, mouseY)) {
+            for (var child : offerListWidget.widgets) {
+                if (child instanceof OfferEntryWidget entry
+                        && entry.isVisible()
+                        && entry.isActive()
+                        && entry.getGroupId() != null
+                        && entry.isMouseOverElement(mouseX, mouseY)) {
+                    hoveredGroupId = entry.getGroupId();
+                    break;
+                }
+            }
+        }
+
         super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
 
         Font font = Minecraft.getInstance().font;
@@ -750,15 +790,82 @@ public class ShopRootWidget extends WidgetGroup {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private void refreshAllClientViews() {
+    private void refreshAllClientViews(boolean forceRebuild) {
         if (selectedCategoryId != null && ShopDataManager.get().getCategory(selectedCategoryId) == null) {
             selectedCategoryId = null;
         }
         updateHeaderButtons();
-        rebuildCategoryList();
-        rebuildOfferList();
+
+        int catHash = computeCategoryListVisualHash();
+        if (forceRebuild || catHash != lastRenderedCategoryHash) {
+            rebuildCategoryList(true);
+        }
+
+        int offerHash = computeOfferListVisualHash();
+        if (forceRebuild || offerHash != lastRenderedOfferListHash) {
+            rebuildOfferList(true);
+        }
+
         if (withdrawModalOpen) {
-            rebuildWithdrawModal();
+            int modalHash = computeModalVisualHash();
+            if (forceRebuild || modalHash != lastRenderedModalHash) {
+                rebuildWithdrawModal();
+            }
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private int computeModalVisualHash() {
+        return Objects.hash(activeAccount, teamFeatureEnabled, hasTeam, teamName, canTeamWithdraw,
+                personalBalance, teamBalance, ShopDataManager.get().getRevision());
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private int computeCategoryListVisualHash() {
+        return Objects.hash(selectedCategoryId, ShopDataManager.get().getRevision());
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private int computeOfferListVisualHash() {
+        int h = Objects.hash(
+                selectedCategoryId,
+                displayMode,
+                sortMode,
+                searchQuery,
+                activeAccount,
+                hasTeam,
+                personalBalance,
+                teamBalance,
+                favorites,
+                ShopDataManager.get().getRevision(),
+                player.getInventory().getTimesChanged()
+        );
+        for (Map.Entry<ResourceLocation, ShopService.OfferRuntimeState> e : offerStates.entrySet()) {
+            ShopService.OfferRuntimeState s = e.getValue();
+            h = 31 * h + Objects.hash(
+                    e.getKey(),
+                    s.unlocked(),
+                    s.lockReasonKey(),
+                    s.usedCount(),
+                    s.maxUses(),
+                    s.cooldownRemainingSec() > 0L,
+                    s.hasGroupLimit(),
+                    s.groupUsedCount(),
+                    s.groupMaxUses(),
+                    s.groupCooldownRemainingSec() > 0L,
+                    s.accountAllowed(),
+                    s.nextCurrencyCost()
+            );
+        }
+        return h;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private static void restoreScrollY(DraggableScrollableWidgetGroup group, int savedScrollY) {
+        group.computeMax();
+        if (savedScrollY > 0) {
+            int maxScroll = Math.max(0, group.getWidgetBottomHeight() - group.getSizeHeight());
+            group.setScrollYOffset(Math.min(savedScrollY, maxScroll));
         }
     }
 
@@ -800,7 +907,9 @@ public class ShopRootWidget extends WidgetGroup {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private void rebuildCategoryList() {
+    private void rebuildCategoryList(boolean preserveScroll) {
+        int savedScrollY = preserveScroll ? categoryListWidget.getScrollYOffset() : 0;
+        categoryListWidget.setScrollYOffset(0);
         categoryListWidget.clearAllWidgets();
         int rowW = 75;
         int rowH = 16;
@@ -814,8 +923,8 @@ public class ShopRootWidget extends WidgetGroup {
                 allSelected,
                 () -> {
                     selectedCategoryId = null;
-                    rebuildCategoryList();
-                    rebuildOfferList();
+                    rebuildCategoryList(true);
+                    rebuildOfferList(false);
                 },
                 CategoryEntryWidget.buildTooltip(
                         Component.translatable("nekoshop.ui.category_all"),
@@ -833,17 +942,21 @@ public class ShopRootWidget extends WidgetGroup {
                     sel,
                     () -> {
                         selectedCategoryId = cat.id();
-                        rebuildCategoryList();
-                        rebuildOfferList();
+                        rebuildCategoryList(true);
+                        rebuildOfferList(false);
                     },
                     CategoryEntryWidget.buildTooltip(cat.getDisplayNameComponent(), cat.getDescriptionComponent())
             ));
             y += rowH + 1;
         }
+        restoreScrollY(categoryListWidget, savedScrollY);
+        lastRenderedCategoryHash = computeCategoryListVisualHash();
     }
 
     @OnlyIn(Dist.CLIENT)
-    private void rebuildOfferList() {
+    private void rebuildOfferList(boolean preserveScroll) {
+        int savedScrollY = preserveScroll ? offerListWidget.getScrollYOffset() : 0;
+        offerListWidget.setScrollYOffset(0);
         offerListWidget.clearAllWidgets();
         List<ShopOffer> offers = getFilteredAndSortedOffers();
 
@@ -852,6 +965,8 @@ public class ShopRootWidget extends WidgetGroup {
             empty.setClientSideWidget();
             empty.setTextColor(COL_TEXT_DIM);
             offerListWidget.addWidget(empty);
+            offerListWidget.computeMax();
+            lastRenderedOfferListHash = computeOfferListVisualHash();
             return;
         }
 
@@ -878,6 +993,8 @@ public class ShopRootWidget extends WidgetGroup {
                 y += rowH + 1;
             }
         }
+        restoreScrollY(offerListWidget, savedScrollY);
+        lastRenderedOfferListHash = computeOfferListVisualHash();
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -910,6 +1027,10 @@ public class ShopRootWidget extends WidgetGroup {
             priceColor = COL_AQUA;
         }
 
+        OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
+        ResourceLocation effectiveGroupId = group != null ? group.id() : null;
+        int groupColor = group != null ? group.highlightColor() : COL_AQUA;
+
         return new OfferEntryWidget(
                 x, y, w, h, cardMode,
                 offer.getPrimaryIconStack(),
@@ -922,20 +1043,26 @@ public class ShopRootWidget extends WidgetGroup {
                 fav,
                 affordable,
                 blocked,
+                effectiveGroupId,
+                groupColor,
+                () -> effectiveGroupId != null && effectiveGroupId.equals(hoveredGroupId),
+                () -> buildCooldownOverlayText(offerStates.get(offer.id()), cardMode),
                 () -> sendToggleFavorite(offer.id()),
                 bulk -> {
+                    ShopService.OfferRuntimeState latest = offerStates.get(offer.id());
                     int qty = 1;
                     if (bulk && offer.rules().allowBulk()) {
-                        qty = Math.min(16, computeMaxAffordable(offer, st));
+                        qty = Math.min(16, computeMaxAffordable(offer, latest));
                     }
                     sendExecuteOffer(offer.id(), Math.max(1, qty));
                 },
-                () -> buildOfferTooltip(offer, st, fav)
+                () -> buildOfferTooltip(offer, offerStates.get(offer.id()), favorites.contains(offer.id()))
         );
     }
 
     @OnlyIn(Dist.CLIENT)
     private void rebuildWithdrawModal() {
+        lastRenderedModalHash = computeModalVisualHash();
         withdrawModalContent.clearAllWidgets();
         boolean showTransfer = hasTeam;
         transferField.setVisible(withdrawModalOpen && showTransfer);
@@ -1164,7 +1291,7 @@ public class ShopRootWidget extends WidgetGroup {
         lines.add(Component.translatable("nekoshop.tooltip.requires")
                 .withStyle(allInputsOk ? ChatFormatting.GREEN : ChatFormatting.RED));
 
-        int usedCount = st != null ? st.usedCount() : 0;
+        int usedCount = getScalingUsedCount(st);
         if (offer.currencyInput() > 0L) {
             long cost = offer.rules().priceScaling().computeSingleCost(offer.currencyInput(), usedCount);
             boolean enough = getActiveBalance() >= cost;
@@ -1206,13 +1333,17 @@ public class ShopRootWidget extends WidgetGroup {
             }
         }
 
-        // 4. Rules / Quota / Reset / Lock section
+        // 4. Rules / Group Quota / Offer Quota / Reset / Lock section
         boolean addedRuleGap = false;
+        OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
         if (st != null) {
             if (!st.unlocked()) {
                 lines.add(Component.empty());
                 addedRuleGap = true;
                 lines.add(Component.translatable(st.lockReasonKey()).withStyle(ChatFormatting.RED));
+                if (!offer.rules().lockHint().isBlank()) {
+                    lines.add(Component.translatable(offer.rules().lockHint()).withStyle(ChatFormatting.YELLOW));
+                }
             }
             if (!st.accountAllowed()) {
                 if (!addedRuleGap) {
@@ -1224,8 +1355,55 @@ public class ShopRootWidget extends WidgetGroup {
                         : Component.translatable("nekoshop.msg.personal_account_required");
                 lines.add(msg.copy().withStyle(ChatFormatting.RED));
             }
-            if (st.hasLimit()) {
-                if (!addedRuleGap) {
+            if (group != null) {
+                if (st.hasGroupLimit()) {
+                    if (!addedRuleGap) {
+                        lines.add(Component.empty());
+                        addedRuleGap = true;
+                    }
+                    int others = Math.max(0, ShopDataManager.get().countOffersInGroup(group.id()) - 1);
+                    if (others > 0) {
+                        lines.add(Component.translatable("nekoshop.tooltip.group_shared_with", others)
+                                .withStyle(ChatFormatting.AQUA));
+                        lines.add(Component.empty());
+                    }
+                    if (group.limitScope() == OfferRules.LimitScope.TEAM) {
+                        lines.add(Component.translatable(st.groupEffectiveTeamScope()
+                                        ? "nekoshop.tooltip.shared_team"
+                                        : "nekoshop.tooltip.shared_team_fallback")
+                                .withStyle(ChatFormatting.AQUA));
+                    } else if (group.limitScope() == OfferRules.LimitScope.GLOBAL) {
+                        lines.add(Component.translatable("nekoshop.tooltip.shared_global")
+                                .withStyle(ChatFormatting.AQUA));
+                    }
+                    lines.add(Component.translatable("nekoshop.tooltip.remaining_uses",
+                                    st.groupRemainingUses(), st.groupMaxUses())
+                            .withStyle(st.groupRemainingUses() <= 0 ? ChatFormatting.RED : ChatFormatting.DARK_AQUA));
+                    lines.add(buildResetDescription(
+                            group.resetPolicy(), group.resetIntervalSeconds(), group.alignFixedResetWindow(),
+                            group.mcDayInterval(), st.groupUsedCount(), st.groupSecondsUntilReset()
+                    ).copy().withStyle(ChatFormatting.DARK_AQUA));
+                }
+                if (st.groupCooldownRemainingSec() > 0L) {
+                    if (!addedRuleGap) {
+                        lines.add(Component.empty());
+                        addedRuleGap = true;
+                    }
+                    lines.add(Component.translatable("nekoshop.tooltip.cooldown_active",
+                                    formatDuration(st.groupCooldownRemainingSec()))
+                            .withStyle(ChatFormatting.RED));
+                } else if (group.cooldownSeconds() > 0L) {
+                    if (!addedRuleGap) {
+                        lines.add(Component.empty());
+                        addedRuleGap = true;
+                    }
+                    lines.add(Component.translatable("nekoshop.tooltip.cooldown_rule",
+                                    formatDuration(group.cooldownSeconds()))
+                            .withStyle(ChatFormatting.DARK_AQUA));
+                }
+            }
+            if (st.hasOfferLimit()) {
+                if (!addedRuleGap || st.hasGroupLimit()) {
                     lines.add(Component.empty());
                     addedRuleGap = true;
                 }
@@ -1238,9 +1416,14 @@ public class ShopRootWidget extends WidgetGroup {
                     lines.add(Component.translatable("nekoshop.tooltip.shared_global")
                             .withStyle(ChatFormatting.AQUA));
                 }
-                lines.add(Component.translatable("nekoshop.tooltip.remaining_uses", st.remainingUses(), st.maxUses())
-                        .withStyle(st.isSoldOut() ? ChatFormatting.RED : ChatFormatting.DARK_AQUA));
-                lines.add(buildResetDescription(offer.rules(), st).copy().withStyle(ChatFormatting.DARK_AQUA));
+                lines.add(Component.translatable("nekoshop.tooltip.remaining_uses",
+                                st.offerRemainingUses(), st.maxUses())
+                        .withStyle(st.offerRemainingUses() <= 0 ? ChatFormatting.RED : ChatFormatting.DARK_AQUA));
+                lines.add(buildResetDescription(
+                        offer.rules().resetPolicy(), offer.rules().resetIntervalSeconds(),
+                        offer.rules().alignFixedResetWindow(), offer.rules().mcDayInterval(),
+                        st.usedCount(), st.secondsUntilReset()
+                ).copy().withStyle(ChatFormatting.DARK_AQUA));
             }
             if (st.cooldownRemainingSec() > 0L) {
                 if (!addedRuleGap) {
@@ -1269,18 +1452,23 @@ public class ShopRootWidget extends WidgetGroup {
         return lines;
     }
 
-    private Component buildResetDescription(OfferRules rules, ShopService.OfferRuntimeState st) {
-        return switch (rules.resetPolicy()) {
+    private Component buildResetDescription(OfferRules.ResetPolicy resetPolicy,
+                                            long resetIntervalSeconds,
+                                            boolean alignFixedResetWindow,
+                                            int mcDayInterval,
+                                            int usedCount,
+                                            long secondsUntilReset) {
+        return switch (resetPolicy) {
             case NEVER -> Component.translatable("nekoshop.tooltip.reset_never");
-            case DAILY -> Component.translatable("nekoshop.tooltip.reset_in", formatDuration(st.secondsUntilReset()));
-            case WEEKLY -> Component.translatable("nekoshop.tooltip.reset_weekly", formatDuration(st.secondsUntilReset()));
-            case MONTHLY -> Component.translatable("nekoshop.tooltip.reset_monthly", formatDuration(st.secondsUntilReset()));
-            case MC_DAY -> Component.translatable("nekoshop.tooltip.reset_mc_day", rules.mcDayInterval(), formatDuration(st.secondsUntilReset()));
+            case DAILY -> Component.translatable("nekoshop.tooltip.reset_in", formatDuration(secondsUntilReset));
+            case WEEKLY -> Component.translatable("nekoshop.tooltip.reset_weekly", formatDuration(secondsUntilReset));
+            case MONTHLY -> Component.translatable("nekoshop.tooltip.reset_monthly", formatDuration(secondsUntilReset));
+            case MC_DAY -> Component.translatable("nekoshop.tooltip.reset_mc_day", mcDayInterval, formatDuration(secondsUntilReset));
             case INTERVAL -> {
-                if (!rules.alignFixedResetWindow() && st.usedCount() == 0) {
-                    yield Component.translatable("nekoshop.tooltip.reset_after_trade", formatDuration(rules.resetIntervalSeconds()));
+                if (!alignFixedResetWindow && usedCount == 0) {
+                    yield Component.translatable("nekoshop.tooltip.reset_after_trade", formatDuration(resetIntervalSeconds));
                 }
-                yield Component.translatable("nekoshop.tooltip.reset_in", formatDuration(st.secondsUntilReset()));
+                yield Component.translatable("nekoshop.tooltip.reset_in", formatDuration(secondsUntilReset));
             }
         };
     }
@@ -1359,6 +1547,20 @@ public class ShopRootWidget extends WidgetGroup {
 
     // ==================== FILTERING & SORTING HELPERS ====================
 
+    private record OfferBucket(@Nullable OfferGroup group, List<ShopOffer> offers) {
+        String sortLabel() {
+            return group != null ? group.getLocalizedName() : offers.get(0).getResolvedTitle();
+        }
+
+        int sortOrder() {
+            return group != null ? group.sortOrder() : offers.get(0).sortOrder();
+        }
+
+        String sortId() {
+            return group != null ? group.id().toString() : offers.get(0).id().toString();
+        }
+    }
+
     private List<ShopOffer> getFilteredAndSortedOffers() {
         ShopDataManager dm = ShopDataManager.get();
         List<ShopOffer> source = selectedCategoryId != null
@@ -1378,9 +1580,12 @@ public class ShopRootWidget extends WidgetGroup {
                 }
             }
             if (!q.isEmpty()) {
+                OfferGroup grp = offer.groupId() != null ? dm.getGroup(offer.groupId()) : null;
                 boolean match = offer.getResolvedTitle().toLowerCase(Locale.ROOT).contains(q)
                         || offer.getLocalizedDescription().toLowerCase(Locale.ROOT).contains(q)
-                        || offer.id().toString().toLowerCase(Locale.ROOT).contains(q);
+                        || offer.id().toString().toLowerCase(Locale.ROOT).contains(q)
+                        || (grp != null && (grp.getLocalizedName().toLowerCase(Locale.ROOT).contains(q)
+                        || grp.id().toString().toLowerCase(Locale.ROOT).contains(q)));
                 if (!match) {
                     continue;
                 }
@@ -1390,16 +1595,63 @@ public class ShopRootWidget extends WidgetGroup {
 
         Collator collator = Collator.getInstance(Locale.getDefault());
         Comparator<ShopOffer> byName = (a, b) -> collator.compare(a.getResolvedTitle(), b.getResolvedTitle());
+        Comparator<ShopOffer> innerComp = sortMode == SortMode.NAME
+                ? byName.thenComparing(o -> o.id().toString())
+                : Comparator.comparingInt(this::computeSmartTier)
+                        .thenComparingInt(ShopOffer::sortOrder)
+                        .thenComparing(byName);
 
-        if (sortMode == SortMode.NAME) {
-            filtered.sort(byName.thenComparing(o -> o.id().toString()));
-        } else {
-            filtered.sort(Comparator
-                    .comparingInt((ShopOffer o) -> computeSmartTier(o))
-                    .thenComparingInt(ShopOffer::sortOrder)
-                    .thenComparing(byName));
+        // Partition into group buckets & ungrouped singletons so same-group offers ALWAYS stay adjacent
+        Map<ResourceLocation, List<ShopOffer>> groupBuckets = new LinkedHashMap<>();
+        List<OfferBucket> units = new ArrayList<>();
+        for (ShopOffer offer : filtered) {
+            OfferGroup grp = offer.groupId() != null ? dm.getGroup(offer.groupId()) : null;
+            if (grp != null) {
+                groupBuckets.computeIfAbsent(grp.id(), k -> {
+                    List<ShopOffer> list = new ArrayList<>();
+                    units.add(new OfferBucket(grp, list));
+                    return list;
+                }).add(offer);
+            } else {
+                List<ShopOffer> single = new ArrayList<>(1);
+                single.add(offer);
+                units.add(new OfferBucket(null, single));
+            }
         }
-        return filtered;
+
+        for (OfferBucket bucket : units) {
+            if (bucket.offers().size() > 1) {
+                bucket.offers().sort(innerComp);
+            }
+        }
+
+        Comparator<OfferBucket> bucketByName = (a, b) -> collator.compare(a.sortLabel(), b.sortLabel());
+        if (sortMode == SortMode.NAME) {
+            units.sort(bucketByName.thenComparing(OfferBucket::sortId));
+        } else {
+            units.sort(Comparator
+                    .comparingInt(this::computeBucketSmartTier)
+                    .thenComparingInt(OfferBucket::sortOrder)
+                    .thenComparing(bucketByName)
+                    .thenComparing(OfferBucket::sortId));
+        }
+
+        List<ShopOffer> result = new ArrayList<>(filtered.size());
+        for (OfferBucket bucket : units) {
+            result.addAll(bucket.offers());
+        }
+        return result;
+    }
+
+    private int computeBucketSmartTier(OfferBucket bucket) {
+        int best = 5;
+        for (ShopOffer offer : bucket.offers()) {
+            int tier = computeSmartTier(offer);
+            if (tier < best) {
+                best = tier;
+            }
+        }
+        return best;
     }
 
     private int computeSmartTier(ShopOffer offer) {
@@ -1420,11 +1672,21 @@ public class ShopRootWidget extends WidgetGroup {
         if (st == null) {
             return false;
         }
-        return !st.unlocked() || !st.accountAllowed() || st.isSoldOut() || st.cooldownRemainingSec() > 0L;
+        return !st.unlocked() || !st.accountAllowed() || st.isSoldOut() || st.effectiveCooldownRemainingSec() > 0L;
+    }
+
+    private int getScalingUsedCount(@Nullable ShopService.OfferRuntimeState st) {
+        if (st == null) {
+            return 0;
+        }
+        if (st.hasOfferLimit()) {
+            return st.usedCount();
+        }
+        return st.hasGroupLimit() ? st.groupUsedCount() : st.usedCount();
     }
 
     private boolean canAffordSingle(ShopOffer offer, @Nullable ShopService.OfferRuntimeState st) {
-        int used = st != null ? st.usedCount() : 0;
+        int used = getScalingUsedCount(st);
         if (offer.currencyInput() > 0L) {
             long cost = offer.rules().priceScaling().computeSingleCost(offer.currencyInput(), used);
             if (getActiveBalance() < cost) {
@@ -1449,7 +1711,7 @@ public class ShopRootWidget extends WidgetGroup {
             max = Math.min(max, have / Math.max(1, req.count()));
         }
         if (offer.currencyInput() > 0L) {
-            int used = st != null ? st.usedCount() : 0;
+            int used = getScalingUsedCount(st);
             long bal = getActiveBalance();
             int canPayCount = 0;
             long running = 0L;
@@ -1476,6 +1738,31 @@ public class ShopRootWidget extends WidgetGroup {
         return 1;
     }
 
+    private String buildCooldownOverlayText(@Nullable ShopService.OfferRuntimeState st, boolean cardMode) {
+        if (st == null || !st.unlocked()) {
+            return "";
+        }
+        long cd = st.effectiveCooldownRemainingSec();
+        if (cd > 0L) {
+            String dur = formatDuration(cd);
+            return cardMode ? dur : Component.translatable("nekoshop.ui.reset_overlay", dur).getString();
+        }
+        if (st.isSoldOut()) {
+            long resetSec = -1L;
+            if (st.hasGroupLimit() && st.groupRemainingUses() <= 0 && st.groupSecondsUntilReset() >= 0L) {
+                resetSec = Math.max(resetSec, st.groupSecondsUntilReset());
+            }
+            if (st.hasOfferLimit() && st.offerRemainingUses() <= 0 && st.secondsUntilReset() >= 0L) {
+                resetSec = Math.max(resetSec, st.secondsUntilReset());
+            }
+            if (resetSec >= 0L) {
+                String dur = formatDuration(resetSec);
+                return cardMode ? dur : Component.translatable("nekoshop.ui.reset_overlay", dur).getString();
+            }
+        }
+        return "";
+    }
+
     private String buildLimitHint(@Nullable ShopService.OfferRuntimeState st) {
         if (st == null) {
             return "";
@@ -1486,8 +1773,17 @@ public class ShopRootWidget extends WidgetGroup {
         if (st.isSoldOut()) {
             return Component.translatable("nekoshop.ui.sold_out_short").getString();
         }
-        if (st.hasLimit()) {
-            return st.remainingUses() + "/" + st.maxUses();
+        if (st.hasOfferLimit() && st.hasGroupLimit()) {
+            if (st.groupRemainingUses() <= st.offerRemainingUses()) {
+                return st.groupRemainingUses() + "/" + st.groupMaxUses();
+            }
+            return st.offerRemainingUses() + "/" + st.maxUses();
+        }
+        if (st.hasGroupLimit()) {
+            return st.groupRemainingUses() + "/" + st.groupMaxUses();
+        }
+        if (st.hasOfferLimit()) {
+            return st.offerRemainingUses() + "/" + st.maxUses();
         }
         return "";
     }

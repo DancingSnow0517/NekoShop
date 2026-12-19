@@ -21,5 +21,16 @@
   "nekoshop.dev.offer.sell_iron_ingot": "回收铁锭",
   "nekoshop.dev.offer.sell_iron_ingot.desc": "不限次批量出售铁锭至当前活跃账户。",
   "nekoshop.dev.offer.sell_emerald": "回收绿宝石（团队日限）",
-  "nekoshop.dev.offer.sell_emerald.desc": "高价值回收条目，全队每日共享 64 次额度。"
+  "nekoshop.dev.offer.sell_emerald.desc": "高价值回收条目，全队每日共享 64 次额度。",
+
+  "nekoshop.dev.group.saplings": "树苗补给组",
+  "nekoshop.dev.group.saplings.desc": "所有树苗共享每小时 10 次购买额度。",
+  "nekoshop.dev.offer.buy_oak_sapling": "橡树树苗",
+  "nekoshop.dev.offer.buy_spruce_sapling": "云杉树苗",
+  "nekoshop.dev.offer.buy_birch_sapling": "白桦树苗",
+  "nekoshop.dev.offer.buy_jungle_sapling": "丛林树苗",
+  "nekoshop.dev.offer.buy_sapling.desc": "属于树苗补给组，同组树苗共享限购次数。",
+  "nekoshop.dev.offer.buy_nether_star_locked": "下界之星（任务解锁）",
+  "nekoshop.dev.offer.buy_nether_star_locked.desc": "需先通过 FTB Quests 解锁奖励启用，解锁后每日限购 3 次。",
+  "nekoshop.dev.lock.nether_star_hint": "提示：在 FTB Quests 中配置「解锁商店商品」奖励（目标填 nekoshop:buy_nether_star_locked）即可解锁。"
 }

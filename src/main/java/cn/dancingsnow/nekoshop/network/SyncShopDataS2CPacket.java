@@ -1,5 +1,6 @@
 package cn.dancingsnow.nekoshop.network;
 
+import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
@@ -14,6 +15,7 @@ import java.util.function.Supplier;
 public record SyncShopDataS2CPacket(
         List<PhysicalCoinEntry> datapackCoins,
         List<ShopCategory> categories,
+        List<OfferGroup> groups,
         List<ShopOffer> offers
 ) {
     public static SyncShopDataS2CPacket fromCurrentServerData() {
@@ -21,6 +23,7 @@ public record SyncShopDataS2CPacket(
         return new SyncShopDataS2CPacket(
                 dm.getDatapackCoins(),
                 dm.getActiveCategories(),
+                dm.getGroups(),
                 dm.getActiveOffers()
         );
     }
@@ -33,6 +36,10 @@ public record SyncShopDataS2CPacket(
         buf.writeVarInt(pkt.categories.size());
         for (ShopCategory c : pkt.categories) {
             c.toNetwork(buf);
+        }
+        buf.writeVarInt(pkt.groups.size());
+        for (OfferGroup g : pkt.groups) {
+            g.toNetwork(buf);
         }
         buf.writeVarInt(pkt.offers.size());
         for (ShopOffer o : pkt.offers) {
@@ -53,18 +60,24 @@ public record SyncShopDataS2CPacket(
             categories.add(ShopCategory.fromNetwork(buf));
         }
 
+        int groupSize = buf.readVarInt();
+        List<OfferGroup> groups = new ArrayList<>(groupSize);
+        for (int i = 0; i < groupSize; i++) {
+            groups.add(OfferGroup.fromNetwork(buf));
+        }
+
         int offerSize = buf.readVarInt();
         List<ShopOffer> offers = new ArrayList<>(offerSize);
         for (int i = 0; i < offerSize; i++) {
             offers.add(ShopOffer.fromNetwork(buf));
         }
 
-        return new SyncShopDataS2CPacket(coins, categories, offers);
+        return new SyncShopDataS2CPacket(coins, categories, groups, offers);
     }
 
     public static void handle(SyncShopDataS2CPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
         NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> ShopDataManager.get().applyClientSync(pkt.datapackCoins, pkt.categories, pkt.offers));
+        ctx.enqueueWork(() -> ShopDataManager.get().applyClientSync(pkt.datapackCoins, pkt.categories, pkt.groups, pkt.offers));
         ctx.setPacketHandled(true);
     }
 }

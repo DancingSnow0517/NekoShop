@@ -14,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
+import javax.annotation.Nullable;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -41,6 +42,11 @@ public class OfferEntryWidget extends Widget {
     private final boolean favorite;
     private final boolean affordable;
     private final boolean blocked;
+    @Nullable
+    private final ResourceLocation groupId;
+    private final int groupHighlightColor;
+    private final Supplier<Boolean> isGroupHighlighted;
+    private final Supplier<String> cooldownOverlaySupplier;
     private final Runnable onToggleFavorite;
     private final Consumer<Boolean> onExchange;
     private final Supplier<List<Component>> tooltipSupplier;
@@ -57,6 +63,10 @@ public class OfferEntryWidget extends Widget {
                             boolean favorite,
                             boolean affordable,
                             boolean blocked,
+                            @Nullable ResourceLocation groupId,
+                            int groupHighlightColor,
+                            Supplier<Boolean> isGroupHighlighted,
+                            Supplier<String> cooldownOverlaySupplier,
                             Runnable onToggleFavorite,
                             Consumer<Boolean> onExchange,
                             Supplier<List<Component>> tooltipSupplier) {
@@ -72,10 +82,19 @@ public class OfferEntryWidget extends Widget {
         this.favorite = favorite;
         this.affordable = affordable;
         this.blocked = blocked;
+        this.groupId = groupId;
+        this.groupHighlightColor = groupHighlightColor;
+        this.isGroupHighlighted = isGroupHighlighted;
+        this.cooldownOverlaySupplier = cooldownOverlaySupplier;
         this.onToggleFavorite = onToggleFavorite;
         this.onExchange = onExchange;
         this.tooltipSupplier = tooltipSupplier;
         setClientSideWidget();
+    }
+
+    @Nullable
+    public ResourceLocation getGroupId() {
+        return groupId;
     }
 
     @Override
@@ -86,18 +105,63 @@ public class OfferEntryWidget extends Widget {
         int w = getSizeWidth();
         int h = getSizeHeight();
         boolean hovered = isActive() && isMouseOverElement(mouseX, mouseY);
+        boolean groupLit = groupId != null && Boolean.TRUE.equals(isGroupHighlighted.get());
 
         int bg = hovered ? BG_HOVER : (affordable && !blocked ? BG_READY : BG_DIM);
-        int border = hovered ? BORDER_HOVER : (blocked ? BORDER_BLOCKED : (favorite ? BORDER_FAV : BORDER_READY));
+        int border;
+        if (groupLit) {
+            int alpha = hovered ? 0xEE : 0xCC;
+            border = (alpha << 24) | (groupHighlightColor & 0x00FFFFFF);
+        } else {
+            border = hovered ? BORDER_HOVER : (blocked ? BORDER_BLOCKED : (favorite ? BORDER_FAV : BORDER_READY));
+        }
 
         graphics.fill(x, y, x + w, y + h, border);
         graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
 
+        // Synchronized group hover glow overlay + inner halo
+        if (groupLit) {
+            int rgb = groupHighlightColor & 0x00FFFFFF;
+            int glowFill = ((hovered ? 0x36 : 0x26) << 24) | rgb;
+            int innerHalo = ((hovered ? 0x55 : 0x38) << 24) | rgb;
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, glowFill);
+            graphics.fill(x + 1, y + 1, x + w - 1, y + 2, innerHalo);
+            graphics.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, innerHalo);
+            graphics.fill(x + 1, y + 2, x + 2, y + h - 2, innerHalo);
+            graphics.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, innerHalo);
+        }
+
         Font font = Minecraft.getInstance().font;
         if (cardMode) {
-            drawCardContent(graphics, font, x, y, w, h);
+            drawCardContent(graphics, font, x, y, w, h, groupLit);
         } else {
-            drawListContent(graphics, font, x, y, w, h, hovered);
+            drawListContent(graphics, font, x, y, w, h, hovered, groupLit);
+        }
+
+        // Dark translucent overlay + centered countdown for offers in cooldown or awaiting quota reset
+        String overlayText = cooldownOverlaySupplier.get();
+        if (overlayText != null && !overlayText.isEmpty()) {
+            PoseStack pose = graphics.pose();
+            pose.pushPose();
+            pose.translate(0.0F, 0.0F, 120.0F);
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 1, 0xB406080D);
+            if (groupLit) {
+                int halo = 0x38000000 | (groupHighlightColor & 0x00FFFFFF);
+                graphics.fill(x + 1, y + 1, x + w - 1, y + 2, halo);
+                graphics.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, halo);
+                graphics.fill(x + 1, y + 2, x + 2, y + h - 2, halo);
+                graphics.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, halo);
+            }
+            if (cardMode) {
+                int maxW = w - 4;
+                int rawW = font.width(overlayText);
+                float scale = rawW > maxW ? Math.max(0.5F, (float) maxW / rawW) : 0.78F;
+                float textY = y + (h - 8.0F * scale) / 2.0F;
+                DrawerHelper.drawStringSized(graphics, overlayText, x + w / 2.0F, textY, 0xFFF2F6FC, true, scale, true);
+            } else {
+                graphics.drawCenteredString(font, overlayText, x + w / 2, y + (h - 8) / 2, 0xFFF2F6FC);
+            }
+            pose.popPose();
         }
     }
 
@@ -115,9 +179,16 @@ public class OfferEntryWidget extends Widget {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private void drawCardContent(GuiGraphics graphics, Font font, int x, int y, int w, int h) {
+    private void drawCardContent(GuiGraphics graphics, Font font, int x, int y, int w, int h, boolean groupLit) {
         int statusColor = blocked ? 0xAAFF5555 : (affordable ? 0xAA55FF55 : 0x448892A4);
         graphics.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, statusColor);
+
+        // Subtle group badge pip at top-left
+        if (groupId != null) {
+            int pipAlpha = groupLit ? 0xFF : 0x99;
+            int pipColor = (pipAlpha << 24) | (groupHighlightColor & 0x00FFFFFF);
+            graphics.fill(x + 2, y + 2, x + 5, y + 5, pipColor);
+        }
 
         // Main item icon centered at top; corner badge shows item stack count only when > 1
         int ix = x + (w - 16) / 2;
@@ -167,8 +238,15 @@ public class OfferEntryWidget extends Widget {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private void drawListContent(GuiGraphics graphics, Font font, int x, int y, int w, int h, boolean hovered) {
-        int barColor = blocked ? 0xCCFF5555 : (favorite ? 0xFFFFD54F : (affordable ? 0xCC55FF55 : 0x448892A4));
+    private void drawListContent(GuiGraphics graphics, Font font, int x, int y, int w, int h, boolean hovered, boolean groupLit) {
+        int barColor;
+        if (groupLit) {
+            barColor = 0xFF000000 | (groupHighlightColor & 0x00FFFFFF);
+        } else if (groupId != null && !blocked) {
+            barColor = (0xBB << 24) | (groupHighlightColor & 0x00FFFFFF);
+        } else {
+            barColor = blocked ? 0xCCFF5555 : (favorite ? 0xFFFFD54F : (affordable ? 0xCC55FF55 : 0x448892A4));
+        }
         graphics.fill(x + 1, y + 1, x + 3, y + h - 1, barColor);
 
         // Left column: item stack quantity
@@ -229,7 +307,7 @@ public class OfferEntryWidget extends Widget {
         String clipped = font.width(title) > maxNameW
                 ? font.plainSubstrByWidth(title, maxNameW - 6) + ".."
                 : title;
-        int titleColor = blocked ? 0xFF9AA2B0 : (hovered ? 0xFFFFFFFF : (affordable ? 0xFFF0F4FA : 0xFFB8C0CE));
+        int titleColor = blocked ? 0xFF9AA2B0 : ((hovered || groupLit) ? 0xFFFFFFFF : (affordable ? 0xFFF0F4FA : 0xFFB8C0CE));
         graphics.drawString(font, clipped, nameX, y + (h - 8) / 2, titleColor, true);
     }
 

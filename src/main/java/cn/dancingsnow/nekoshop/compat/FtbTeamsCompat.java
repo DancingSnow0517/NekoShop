@@ -12,6 +12,8 @@ import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 
 public final class FtbTeamsCompat implements TeamBridge.Provider {
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -57,6 +59,24 @@ public final class FtbTeamsCompat implements TeamBridge.Provider {
         } catch (Throwable t) {
             LOGGER.error("Error querying FTB Teams for player {}", player.getGameProfile().getName(), t);
             return Optional.empty();
+        }
+    }
+
+    @Override
+    public Set<UUID> getTeamMemberIds(ServerPlayer player) {
+        try {
+            if (!FTBTeamsAPI.api().isManagerLoaded()) {
+                return Set.of(player.getUUID());
+            }
+            Optional<Team> optTeam = FTBTeamsAPI.api().getManager().getTeamForPlayer(player);
+            if (optTeam.isEmpty()) {
+                return Set.of(player.getUUID());
+            }
+            Set<UUID> members = optTeam.get().getMembers();
+            return members == null || members.isEmpty() ? Set.of(player.getUUID()) : Set.copyOf(members);
+        } catch (Throwable t) {
+            LOGGER.error("Error querying FTB Teams members for player {}", player.getGameProfile().getName(), t);
+            return Set.of(player.getUUID());
         }
     }
 }

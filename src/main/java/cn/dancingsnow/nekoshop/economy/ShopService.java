@@ -1,8 +1,10 @@
 package cn.dancingsnow.nekoshop.economy;
 
 import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.compat.QuestBridge;
 import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
+import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.OfferRules;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
@@ -46,33 +48,61 @@ public final class ShopService {
             long secondsUntilReset,
             long cooldownRemainingSec,
             boolean effectiveTeamScope,
+            boolean hasGroupLimit,
+            int groupUsedCount,
+            int groupMaxUses,
+            long groupSecondsUntilReset,
+            long groupCooldownRemainingSec,
+            boolean groupEffectiveTeamScope,
             boolean accountAllowed,
             long nextCurrencyCost
     ) {
-        public boolean hasLimit() {
+        public boolean hasOfferLimit() {
             return maxUses > 0;
         }
 
+        public boolean hasLimit() {
+            return hasOfferLimit() || (hasGroupLimit && groupMaxUses > 0);
+        }
+
+        public int offerRemainingUses() {
+            return hasOfferLimit() ? Math.max(0, maxUses - usedCount) : Integer.MAX_VALUE;
+        }
+
+        public int groupRemainingUses() {
+            return hasGroupLimit && groupMaxUses > 0 ? Math.max(0, groupMaxUses - groupUsedCount) : Integer.MAX_VALUE;
+        }
+
         public int remainingUses() {
-            return hasLimit() ? Math.max(0, maxUses - usedCount) : Integer.MAX_VALUE;
+            return hasLimit() ? Math.min(offerRemainingUses(), groupRemainingUses()) : Integer.MAX_VALUE;
+        }
+
+        public long effectiveCooldownRemainingSec() {
+            return Math.max(cooldownRemainingSec, groupCooldownRemainingSec);
         }
 
         public boolean isSoldOut() {
-            return hasLimit() && usedCount >= maxUses;
+            return hasLimit() && remainingUses() <= 0;
         }
     }
 
     private ShopService() {
     }
 
-    public static String buildLimitStorageKey(ShopOffer offer, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
-        OfferRules.LimitScope scope = offer.rules().limitScope();
-        String scopePart = switch (scope) {
+    private static String buildScopePart(OfferRules.LimitScope scope, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
+        return switch (scope) {
             case GLOBAL -> "GLOBAL";
             case TEAM -> teamInfo != null ? "TEAM:" + teamInfo.teamId() : "PLAYER:" + player.getUUID();
             case PLAYER, NONE -> "PLAYER:" + player.getUUID();
         };
-        return offer.id() + "|" + scopePart;
+    }
+
+    public static String buildLimitStorageKey(ShopOffer offer, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
+        return offer.id() + "|" + buildScopePart(offer.rules().limitScope(), player, teamInfo);
+    }
+
+    public static String buildGroupLimitStorageKey(OfferGroup group, ServerPlayer player, @Nullable TeamBridge.TeamInfo teamInfo) {
+        return "group:" + group.id() + "|" + buildScopePart(group.limitScope(), player, teamInfo);
     }
 
     public static OfferRuntimeState evaluateOfferState(ServerPlayer player,
@@ -91,6 +121,17 @@ public final class ShopService {
         if (lockKey.isEmpty()) {
             lockKey = checkUnlock(player, rules.requiredAdvancement(), rules.minPermissionLevel(), rules.allowedDimensions());
         }
+        if (lockKey.isEmpty() && rules.requireUnlock()) {
+            ResourceLocation unlockKey = rules.resolveUnlockKey(offer.id());
+            if (!data.isUnlocked(player.getUUID(), unlockKey)) {
+                lockKey = "nekoshop.lock.require_unlock";
+            }
+        }
+        if (lockKey.isEmpty() && rules.requiredFtbQuest() != null) {
+            if (!QuestBridge.isQuestCompleted(player, rules.requiredFtbQuest())) {
+                lockKey = "nekoshop.lock.ftb_quest";
+            }
+        }
         boolean unlocked = lockKey.isEmpty();
 
         boolean accountAllowed = switch (rules.accountPolicy()) {
@@ -103,6 +144,7 @@ public final class ShopService {
         long worldDayTime = server.overworld().getDayTime();
         long currentMcDay = worldDayTime / 24000L;
 
+        // Offer-level limit & cooldown
         String limitKey = buildLimitStorageKey(offer, player, teamInfo);
         LimitRecord record = data.getLimitRecord(limitKey);
         int used = 0;
@@ -110,7 +152,8 @@ public final class ShopService {
         long cooldownRem = 0L;
 
         if (record != null) {
-            used = isResetExpired(rules, record, nowSec, currentMcDay) ? 0 : record.getUsedCount();
+            used = isResetExpired(rules.resetPolicy(), rules.resetIntervalSeconds(), rules.alignFixedResetWindow(),
+                    rules.mcDayInterval(), record, nowSec, currentMcDay) ? 0 : record.getUsedCount();
             if (rules.cooldownSeconds() > 0L && record.getLastUsedEpochSec() > 0L) {
                 long elapsed = nowSec - record.getLastUsedEpochSec();
                 if (elapsed < rules.cooldownSeconds()) {
@@ -119,12 +162,45 @@ public final class ShopService {
             }
         }
         if (rules.hasUsageLimit()) {
-            secUntilReset = computeSecondsUntilReset(rules, record, used, nowSec, worldDayTime);
+            secUntilReset = computeSecondsUntilReset(rules.resetPolicy(), rules.resetIntervalSeconds(),
+                    rules.alignFixedResetWindow(), rules.mcDayInterval(), record, used, nowSec, worldDayTime);
+        }
+        boolean effectiveTeamScope = rules.limitScope() == OfferRules.LimitScope.TEAM && teamInfo != null;
+
+        // Group-level shared limit & cooldown
+        boolean hasGroupLimit = false;
+        int groupUsed = 0;
+        int groupMaxUses = 0;
+        long groupSecUntilReset = -1L;
+        long groupCooldownRem = 0L;
+        boolean groupEffectiveTeamScope = false;
+
+        OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
+        if (group != null && (group.hasUsageLimit() || group.cooldownSeconds() > 0L)) {
+            String groupKey = buildGroupLimitStorageKey(group, player, teamInfo);
+            LimitRecord groupRec = data.getLimitRecord(groupKey);
+            if (groupRec != null) {
+                groupUsed = isResetExpired(group.resetPolicy(), group.resetIntervalSeconds(), group.alignFixedResetWindow(),
+                        group.mcDayInterval(), groupRec, nowSec, currentMcDay) ? 0 : groupRec.getUsedCount();
+                if (group.cooldownSeconds() > 0L && groupRec.getLastUsedEpochSec() > 0L) {
+                    long elapsed = nowSec - groupRec.getLastUsedEpochSec();
+                    if (elapsed < group.cooldownSeconds()) {
+                        groupCooldownRem = group.cooldownSeconds() - elapsed;
+                    }
+                }
+            }
+            if (group.hasUsageLimit()) {
+                hasGroupLimit = true;
+                groupMaxUses = group.maxUses();
+                groupSecUntilReset = computeSecondsUntilReset(group.resetPolicy(), group.resetIntervalSeconds(),
+                        group.alignFixedResetWindow(), group.mcDayInterval(), groupRec, groupUsed, nowSec, worldDayTime);
+            }
+            groupEffectiveTeamScope = group.limitScope() == OfferRules.LimitScope.TEAM && teamInfo != null;
         }
 
-        boolean effectiveTeamScope = rules.limitScope() == OfferRules.LimitScope.TEAM && teamInfo != null;
+        int scalingUsed = rules.hasUsageLimit() ? used : (hasGroupLimit ? groupUsed : used);
         long nextCost = offer.currencyInput() > 0L
-                ? rules.priceScaling().computeSingleCost(offer.currencyInput(), used)
+                ? rules.priceScaling().computeSingleCost(offer.currencyInput(), scalingUsed)
                 : 0L;
 
         return new OfferRuntimeState(
@@ -135,6 +211,12 @@ public final class ShopService {
                 secUntilReset,
                 cooldownRem,
                 effectiveTeamScope,
+                hasGroupLimit,
+                groupUsed,
+                groupMaxUses,
+                groupSecUntilReset,
+                groupCooldownRem,
+                groupEffectiveTeamScope,
                 accountAllowed,
                 nextCost
         );
@@ -162,15 +244,21 @@ public final class ShopService {
         return "";
     }
 
-    private static boolean isResetExpired(OfferRules rules, LimitRecord rec, long nowSec, long currentMcDay) {
+    private static boolean isResetExpired(OfferRules.ResetPolicy resetPolicy,
+                                          long resetIntervalSeconds,
+                                          boolean alignFixedResetWindow,
+                                          int mcDayInterval,
+                                          LimitRecord rec,
+                                          long nowSec,
+                                          long currentMcDay) {
         if (rec.getUsedCount() <= 0) {
             return false;
         }
-        return switch (rules.resetPolicy()) {
+        return switch (resetPolicy) {
             case NEVER -> false;
             case INTERVAL -> {
-                long interval = Math.max(1L, rules.resetIntervalSeconds());
-                if (rules.alignFixedResetWindow()) {
+                long interval = Math.max(1L, resetIntervalSeconds);
+                if (alignFixedResetWindow) {
                     long currentBucketStart = (nowSec / interval) * interval;
                     yield rec.getWindowStartEpochSec() != currentBucketStart;
                 } else {
@@ -181,23 +269,26 @@ public final class ShopService {
             case WEEKLY -> rec.getWindowStartEpochSec() != startOfWeekEpochSec();
             case MONTHLY -> rec.getWindowStartEpochSec() != startOfMonthEpochSec();
             case MC_DAY -> {
-                int step = Math.max(1, rules.mcDayInterval());
+                int step = Math.max(1, mcDayInterval);
                 long bucketStart = (currentMcDay / step) * step;
                 yield rec.getWindowStartMcDay() != bucketStart;
             }
         };
     }
 
-    private static long computeSecondsUntilReset(OfferRules rules,
+    private static long computeSecondsUntilReset(OfferRules.ResetPolicy resetPolicy,
+                                                 long resetIntervalSeconds,
+                                                 boolean alignFixedResetWindow,
+                                                 int mcDayInterval,
                                                  @Nullable LimitRecord rec,
                                                  int effectiveUsed,
                                                  long nowSec,
                                                  long worldDayTime) {
-        return switch (rules.resetPolicy()) {
+        return switch (resetPolicy) {
             case NEVER -> -1L;
             case INTERVAL -> {
-                long interval = Math.max(1L, rules.resetIntervalSeconds());
-                if (rules.alignFixedResetWindow()) {
+                long interval = Math.max(1L, resetIntervalSeconds);
+                if (alignFixedResetWindow) {
                     long nextWindow = ((nowSec / interval) + 1L) * interval;
                     yield Math.max(0L, nextWindow - nowSec);
                 } else if (rec != null && effectiveUsed > 0) {
@@ -210,7 +301,7 @@ public final class ShopService {
             case WEEKLY -> Math.max(0L, startOfNextWeekEpochSec() - nowSec);
             case MONTHLY -> Math.max(0L, startOfNextMonthEpochSec() - nowSec);
             case MC_DAY -> {
-                int step = Math.max(1, rules.mcDayInterval());
+                int step = Math.max(1, mcDayInterval);
                 long currentMcDay = worldDayTime / 24000L;
                 long nextResetDay = ((currentMcDay / step) + 1L) * step;
                 long remainingTicks = Math.max(0L, nextResetDay * 24000L - worldDayTime);
@@ -249,14 +340,20 @@ public final class ShopService {
         return LocalDate.now(zone).withDayOfMonth(1).plusMonths(1).atStartOfDay(zone).toEpochSecond();
     }
 
-    private static void refreshRecordWindowForWrite(OfferRules rules, LimitRecord rec, long nowSec, long currentMcDay) {
-        if (isResetExpired(rules, rec, nowSec, currentMcDay)) {
+    private static void refreshRecordWindowForWrite(OfferRules.ResetPolicy resetPolicy,
+                                                    long resetIntervalSeconds,
+                                                    boolean alignFixedResetWindow,
+                                                    int mcDayInterval,
+                                                    LimitRecord rec,
+                                                    long nowSec,
+                                                    long currentMcDay) {
+        if (isResetExpired(resetPolicy, resetIntervalSeconds, alignFixedResetWindow, mcDayInterval, rec, nowSec, currentMcDay)) {
             rec.setUsedCount(0);
         }
-        switch (rules.resetPolicy()) {
+        switch (resetPolicy) {
             case INTERVAL -> {
-                long interval = Math.max(1L, rules.resetIntervalSeconds());
-                if (rules.alignFixedResetWindow()) {
+                long interval = Math.max(1L, resetIntervalSeconds);
+                if (alignFixedResetWindow) {
                     rec.setWindowStartEpochSec((nowSec / interval) * interval);
                 } else if (rec.getUsedCount() == 0) {
                     rec.setWindowStartEpochSec(nowSec);
@@ -266,7 +363,7 @@ public final class ShopService {
             case WEEKLY -> rec.setWindowStartEpochSec(startOfWeekEpochSec());
             case MONTHLY -> rec.setWindowStartEpochSec(startOfMonthEpochSec());
             case MC_DAY -> {
-                int step = Math.max(1, rules.mcDayInterval());
+                int step = Math.max(1, mcDayInterval);
                 rec.setWindowStartMcDay((currentMcDay / step) * step);
             }
             case NEVER -> {
@@ -297,7 +394,10 @@ public final class ShopService {
 
         OfferRuntimeState state = evaluateOfferState(player, offer, accountType, teamInfo);
         if (!state.unlocked()) {
-            return ActionResult.fail(Component.translatable(state.lockReasonKey()));
+            Component lockMsg = rules.lockHint() != null && !rules.lockHint().isBlank()
+                    ? Component.translatable(rules.lockHint())
+                    : Component.translatable(state.lockReasonKey());
+            return ActionResult.fail(lockMsg);
         }
         if (!state.accountAllowed()) {
             if (rules.accountPolicy() == OfferRules.AccountPolicy.TEAM_ONLY) {
@@ -311,8 +411,8 @@ public final class ShopService {
         if (accountType == AccountType.TEAM && teamInfo == null) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
         }
-        if (state.cooldownRemainingSec() > 0L) {
-            return ActionResult.fail(Component.translatable("nekoshop.msg.cooldown", state.cooldownRemainingSec()));
+        if (state.effectiveCooldownRemainingSec() > 0L) {
+            return ActionResult.fail(Component.translatable("nekoshop.msg.cooldown", state.effectiveCooldownRemainingSec()));
         }
         if (state.hasLimit() && state.remainingUses() < quantity) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.limit_reached", state.remainingUses()));
@@ -325,8 +425,10 @@ public final class ShopService {
         // 1. Validate currency input (with price scaling)
         long totalCurrencyCost = 0L;
         if (offer.currencyInput() > 0L) {
+            int scalingUsed = state.hasOfferLimit() ? state.usedCount()
+                    : (state.hasGroupLimit() ? state.groupUsedCount() : state.usedCount());
             try {
-                totalCurrencyCost = rules.priceScaling().computeTotalCost(offer.currencyInput(), state.usedCount(), quantity);
+                totalCurrencyCost = rules.priceScaling().computeTotalCost(offer.currencyInput(), scalingUsed, quantity);
             } catch (ArithmeticException overflow) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.amount_overflow"));
             }
@@ -395,17 +497,33 @@ public final class ShopService {
             giveOrDrop(player, rewardStack);
         }
 
-        // 5. Update limit / cooldown record
-        if (rules.hasUsageLimit() || rules.cooldownSeconds() > 0L) {
+        // 5. Update offer & group limit / cooldown records
+        OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
+        boolean needOfferRecord = rules.hasUsageLimit() || rules.cooldownSeconds() > 0L;
+        boolean needGroupRecord = group != null && (group.hasUsageLimit() || group.cooldownSeconds() > 0L);
+        if (needOfferRecord || needGroupRecord) {
             long nowSec = Instant.now().getEpochSecond();
             long currentMcDay = server.overworld().getDayTime() / 24000L;
-            String limitKey = buildLimitStorageKey(offer, player, teamInfo);
-            LimitRecord rec = data.getOrCreateLimitRecord(limitKey);
-            refreshRecordWindowForWrite(rules, rec, nowSec, currentMcDay);
-            if (rules.hasUsageLimit()) {
-                rec.setUsedCount(rec.getUsedCount() + quantity);
+            if (needOfferRecord) {
+                String limitKey = buildLimitStorageKey(offer, player, teamInfo);
+                LimitRecord rec = data.getOrCreateLimitRecord(limitKey);
+                refreshRecordWindowForWrite(rules.resetPolicy(), rules.resetIntervalSeconds(),
+                        rules.alignFixedResetWindow(), rules.mcDayInterval(), rec, nowSec, currentMcDay);
+                if (rules.hasUsageLimit()) {
+                    rec.setUsedCount(rec.getUsedCount() + quantity);
+                }
+                rec.setLastUsedEpochSec(nowSec);
             }
-            rec.setLastUsedEpochSec(nowSec);
+            if (needGroupRecord) {
+                String groupKey = buildGroupLimitStorageKey(group, player, teamInfo);
+                LimitRecord groupRec = data.getOrCreateLimitRecord(groupKey);
+                refreshRecordWindowForWrite(group.resetPolicy(), group.resetIntervalSeconds(),
+                        group.alignFixedResetWindow(), group.mcDayInterval(), groupRec, nowSec, currentMcDay);
+                if (group.hasUsageLimit()) {
+                    groupRec.setUsedCount(groupRec.getUsedCount() + quantity);
+                }
+                groupRec.setLastUsedEpochSec(nowSec);
+            }
             data.touchLimitRecord();
         }
 

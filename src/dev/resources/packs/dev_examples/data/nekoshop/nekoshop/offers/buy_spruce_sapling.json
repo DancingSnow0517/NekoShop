@@ -1,0 +1,20 @@
+{
+  "category": "nekoshop:general",
+  "group": "nekoshop:saplings",
+  "name": "nekoshop.dev.offer.buy_spruce_sapling",
+  "description": "nekoshop.dev.offer.buy_sapling.desc",
+  "inputs": {
+    "currency": 10
+  },
+  "outputs": {
+    "item": {
+      "item": "minecraft:spruce_sapling",
+      "count": 1
+    }
+  },
+  "rules": {
+    "allow_bulk": true,
+    "max_per_transaction": 10
+  },
+  "sort_order": 2
+}
