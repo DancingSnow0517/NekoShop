@@ -8,8 +8,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -35,7 +38,7 @@ public class OfferEntryWidget extends Widget {
     private final boolean cardMode;
     private final ItemStack icon;
     private final int itemCount;
-    private final String title;
+    private final Component title;
     private final String priceText;
     private final int priceColor;
     private final ItemStack barterInputIcon;
@@ -57,7 +60,7 @@ public class OfferEntryWidget extends Widget {
                             boolean cardMode,
                             ItemStack icon,
                             int itemCount,
-                            String title,
+                            Component title,
                             String priceText,
                             int priceColor,
                             ItemStack barterInputIcon,
@@ -77,7 +80,7 @@ public class OfferEntryWidget extends Widget {
         this.cardMode = cardMode;
         this.icon = icon.copyWithCount(1);
         this.itemCount = Math.max(1, itemCount);
-        this.title = title;
+        this.title = title == null ? Component.empty() : title;
         this.priceText = priceText;
         this.priceColor = priceColor;
         this.barterInputIcon = barterInputIcon.isEmpty() ? ItemStack.EMPTY : barterInputIcon.copyWithCount(1);
@@ -187,7 +190,14 @@ public class OfferEntryWidget extends Widget {
 
     @OnlyIn(Dist.CLIENT)
     private void drawCardContent(GuiGraphics graphics, Font font, int x, int y, int w, int h, boolean groupLit) {
-        int statusColor = blocked ? 0xAAFF5555 : (affordable ? 0xAA55FF55 : 0x448892A4);
+        int statusColor;
+        if (groupLit) {
+            statusColor = 0xFF000000 | (groupHighlightColor & 0x00FFFFFF);
+        } else if (groupId != null && !blocked) {
+            statusColor = (0xBB << 24) | (groupHighlightColor & 0x00FFFFFF);
+        } else {
+            statusColor = blocked ? 0xAAFF5555 : (affordable ? 0xAA55FF55 : 0x448892A4);
+        }
         graphics.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, statusColor);
 
         // Subtle group badge pip at top-left
@@ -311,9 +321,11 @@ public class OfferEntryWidget extends Widget {
         // Localized offer title
         int nameX = x + 40;
         int maxNameW = Math.max(16, rightCursor - nameX);
-        String clipped = font.width(title) > maxNameW
-                ? font.plainSubstrByWidth(title, maxNameW - 6) + ".."
-                : title;
+        FormattedCharSequence clipped = font.width(title) > maxNameW
+                ? Language.getInstance().getVisualOrder(FormattedText.composite(
+                        font.substrByWidth(title, Math.max(4, maxNameW - font.width(".."))),
+                        FormattedText.of("..")))
+                : title.getVisualOrderText();
         int titleColor = blocked ? 0xFF9AA2B0 : ((hovered || groupLit) ? 0xFFFFFFFF : (affordable ? 0xFFF0F4FA : 0xFFB8C0CE));
         graphics.drawString(font, clipped, nameX, y + (h - 8) / 2, titleColor, true);
     }

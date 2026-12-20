@@ -7,7 +7,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -24,20 +27,20 @@ public class CategoryEntryWidget extends Widget {
     private static final int ACCENT_BAR = 0xFF55FFFF;
 
     private final ItemStack icon;
-    private final String label;
+    private final Component label;
     private final boolean selected;
     private final Runnable onClick;
     private final List<Component> tooltips;
 
     public CategoryEntryWidget(int x, int y, int width, int height,
                                ItemStack icon,
-                               String label,
+                               Component label,
                                boolean selected,
                                Runnable onClick,
                                List<Component> tooltips) {
         super(x, y, width, height);
         this.icon = icon.copy();
-        this.label = label;
+        this.label = label == null ? Component.empty() : label;
         this.selected = selected;
         this.onClick = onClick;
         this.tooltips = tooltips;
@@ -77,7 +80,11 @@ public class CategoryEntryWidget extends Widget {
         Font font = Minecraft.getInstance().font;
         int textX = x + 19;
         int maxW = Math.max(8, w - 22);
-        String clipped = font.width(label) > maxW ? font.plainSubstrByWidth(label, maxW - 6) + ".." : label;
+        FormattedCharSequence clipped = font.width(label) > maxW
+                ? Language.getInstance().getVisualOrder(FormattedText.composite(
+                        font.substrByWidth(label, Math.max(4, maxW - font.width(".."))),
+                        FormattedText.of("..")))
+                : label.getVisualOrderText();
         int textColor = selected ? 0xFF55FFFF : (hovered ? 0xFFFFFFFF : 0xFFD8DFEB);
         graphics.drawString(font, clipped, textX, y + (h - 8) / 2, textColor, true);
     }
@@ -105,9 +112,9 @@ public class CategoryEntryWidget extends Widget {
 
     public static List<Component> buildTooltip(Component title, Component description) {
         List<Component> list = new ArrayList<>();
-        list.add(title.copy().withStyle(ChatFormatting.AQUA));
+        list.add(Component.empty().withStyle(ChatFormatting.AQUA).append(title));
         if (!description.getString().isBlank()) {
-            list.add(description.copy().withStyle(ChatFormatting.GRAY));
+            list.add(Component.empty().withStyle(ChatFormatting.GRAY).append(description));
         }
         return list;
     }

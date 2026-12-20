@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.GsonHelper;
 
@@ -27,7 +28,7 @@ public record OfferRules(
         List<ResourceLocation> allowedDimensions,
         boolean requireUnlock,
         @Nullable ResourceLocation unlockKey,
-        String lockHint,
+        Component lockHint,
         @Nullable String requiredFtbQuest,
         boolean hideWhenLocked,
         boolean hideWhenSoldOut,
@@ -40,7 +41,7 @@ public record OfferRules(
             0L, false, 1, 0L,
             AccountPolicy.ANY, PriceScaling.NONE,
             null, 0, List.of(),
-            false, null, "", null,
+            false, null, Component.empty(), null,
             false, false, true, 64, false
     );
 
@@ -209,7 +210,7 @@ public record OfferRules(
         if (unlockKey != null && !obj.has("require_unlock")) {
             requireUnlock = true;
         }
-        String lockHint = GsonHelper.getAsString(obj, "lock_hint", "");
+        Component lockHint = ShopTextUtil.parseComponent(obj, "lock_hint", Component.empty());
         String reqQuest = obj.has("required_ftb_quest") && !obj.get("required_ftb_quest").isJsonNull()
                 ? GsonHelper.getAsString(obj, "required_ftb_quest").trim()
                 : null;
@@ -253,7 +254,7 @@ public record OfferRules(
         if (unlockKey != null) {
             buf.writeResourceLocation(unlockKey);
         }
-        buf.writeUtf(lockHint);
+        buf.writeComponent(ShopTextUtil.nonNull(lockHint));
         buf.writeBoolean(requiredFtbQuest != null);
         if (requiredFtbQuest != null) {
             buf.writeUtf(requiredFtbQuest);
@@ -284,7 +285,7 @@ public record OfferRules(
         }
         boolean requireUnlock = buf.readBoolean();
         ResourceLocation unlockKey = buf.readBoolean() ? buf.readResourceLocation() : null;
-        String lockHint = buf.readUtf();
+        Component lockHint = buf.readComponent();
         String reqQuest = buf.readBoolean() ? buf.readUtf() : null;
         boolean hideLocked = buf.readBoolean();
         boolean hideSoldOut = buf.readBoolean();

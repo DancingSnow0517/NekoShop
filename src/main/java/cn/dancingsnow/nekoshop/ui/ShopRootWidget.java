@@ -12,6 +12,7 @@ import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
+import cn.dancingsnow.nekoshop.data.ShopTextUtil;
 import cn.dancingsnow.nekoshop.economy.AccountType;
 import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import cn.dancingsnow.nekoshop.economy.PlayerShopData;
@@ -956,7 +957,7 @@ public class ShopRootWidget extends WidgetGroup {
         categoryListWidget.addWidget(new CategoryEntryWidget(
                 1, y, rowW, rowH,
                 new ItemStack(ModItems.SHOP_TERMINAL.get()),
-                Component.translatable("nekoshop.ui.category_all").getString(),
+                Component.translatable("nekoshop.ui.category_all"),
                 allSelected,
                 () -> {
                     selectedCategoryId = null;
@@ -976,7 +977,7 @@ public class ShopRootWidget extends WidgetGroup {
             categoryListWidget.addWidget(new CategoryEntryWidget(
                     1, y, rowW, rowH,
                     cat.getIconStack(),
-                    cat.getLocalizedName(),
+                    cat.getDisplayNameComponent(),
                     sel,
                     () -> {
                         selectedCategoryId = cat.id();
@@ -1128,7 +1129,7 @@ public class ShopRootWidget extends WidgetGroup {
                 x, y, w, h, cardMode,
                 offer.getPrimaryIconStack(),
                 itemCount,
-                offer.getResolvedTitle(),
+                offer.getResolvedTitleComponent(),
                 priceText,
                 priceColor,
                 barterIcon,
@@ -1369,13 +1370,21 @@ public class ShopRootWidget extends WidgetGroup {
         List<Component> lines = new ArrayList<>();
         int primaryCount = getPrimaryItemCount(offer);
 
-        // 1. Header: "<count> <title>" in Aqua
+        // 1. Header: "<count> <title>" (defaults to Aqua, preserving custom style / § codes)
         String headerPrefix = primaryCount > 1 ? primaryCount + " " : "";
         String favMark = fav ? " ★" : "";
-        lines.add(Component.literal(headerPrefix + offer.getResolvedTitle() + favMark).withStyle(ChatFormatting.AQUA));
+        var header = Component.empty().withStyle(ChatFormatting.AQUA);
+        if (!headerPrefix.isEmpty()) {
+            header.append(headerPrefix);
+        }
+        header.append(offer.getResolvedTitleComponent());
+        if (!favMark.isEmpty()) {
+            header.append(Component.literal(favMark).withStyle(ChatFormatting.GOLD));
+        }
+        lines.add(header);
 
-        if (!offer.description().isBlank()) {
-            lines.add(offer.getDescriptionComponent().copy().withStyle(ChatFormatting.GRAY));
+        if (!ShopTextUtil.isEmpty(offer.description())) {
+            lines.add(Component.empty().withStyle(ChatFormatting.GRAY).append(offer.getDescriptionComponent()));
         }
 
         // 2. Requires section
@@ -1401,9 +1410,7 @@ public class ShopRootWidget extends WidgetGroup {
         for (ItemRequirement req : offer.itemInputs()) {
             int have = ShopService.countMatchingItems(player.getInventory(), req);
             boolean enough = have >= req.count();
-            Component itemName = req.tagId() != null
-                    ? Component.literal("#" + req.tagId())
-                    : req.getDisplayStack().getHoverName();
+            Component itemName = req.getDisplayName();
             Component line = Component.literal(" " + req.count() + " ").append(itemName);
             if (!enough) {
                 line = line.copy().append(" (" + have + "/" + req.count() + ")");
@@ -1434,8 +1441,8 @@ public class ShopRootWidget extends WidgetGroup {
                 lines.add(Component.empty());
                 addedRuleGap = true;
                 lines.add(Component.translatable(st.lockReasonKey()).withStyle(ChatFormatting.RED));
-                if (!offer.rules().lockHint().isBlank()) {
-                    lines.add(Component.translatable(offer.rules().lockHint()).withStyle(ChatFormatting.YELLOW));
+                if (!ShopTextUtil.isEmpty(offer.rules().lockHint())) {
+                    lines.add(Component.empty().withStyle(ChatFormatting.YELLOW).append(offer.rules().lockHint()));
                 }
             }
             if (!st.accountAllowed()) {
@@ -1637,9 +1644,17 @@ public class ShopRootWidget extends WidgetGroup {
 
     // ==================== FILTERING & SORTING HELPERS ====================
 
+    private static String stripFormattingSafe(@Nullable String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String stripped = ChatFormatting.stripFormatting(raw);
+        return stripped != null ? stripped : raw;
+    }
+
     private record OfferBucket(@Nullable OfferGroup group, List<ShopOffer> offers) {
         String sortLabel() {
-            return group != null ? group.getLocalizedName() : offers.get(0).getResolvedTitle();
+            return stripFormattingSafe(group != null ? group.getLocalizedName() : offers.get(0).getResolvedTitle());
         }
 
         int sortOrder() {
@@ -1671,10 +1686,10 @@ public class ShopRootWidget extends WidgetGroup {
             }
             if (!q.isEmpty()) {
                 OfferGroup grp = offer.groupId() != null ? dm.getGroup(offer.groupId()) : null;
-                boolean match = offer.getResolvedTitle().toLowerCase(Locale.ROOT).contains(q)
-                        || offer.getLocalizedDescription().toLowerCase(Locale.ROOT).contains(q)
+                boolean match = stripFormattingSafe(offer.getResolvedTitle()).toLowerCase(Locale.ROOT).contains(q)
+                        || stripFormattingSafe(offer.getLocalizedDescription()).toLowerCase(Locale.ROOT).contains(q)
                         || offer.id().toString().toLowerCase(Locale.ROOT).contains(q)
-                        || (grp != null && (grp.getLocalizedName().toLowerCase(Locale.ROOT).contains(q)
+                        || (grp != null && (stripFormattingSafe(grp.getLocalizedName()).toLowerCase(Locale.ROOT).contains(q)
                         || grp.id().toString().toLowerCase(Locale.ROOT).contains(q)));
                 if (!match) {
                     continue;
@@ -1684,7 +1699,10 @@ public class ShopRootWidget extends WidgetGroup {
         }
 
         Collator collator = Collator.getInstance(Locale.getDefault());
-        Comparator<ShopOffer> byName = (a, b) -> collator.compare(a.getResolvedTitle(), b.getResolvedTitle());
+        Comparator<ShopOffer> byName = (a, b) -> collator.compare(
+                stripFormattingSafe(a.getResolvedTitle()),
+                stripFormattingSafe(b.getResolvedTitle())
+        );
         Comparator<ShopOffer> innerComp = sortMode == SortMode.NAME
                 ? byName.thenComparing(o -> o.id().toString())
                 : Comparator.comparingInt(this::computeSmartTier)

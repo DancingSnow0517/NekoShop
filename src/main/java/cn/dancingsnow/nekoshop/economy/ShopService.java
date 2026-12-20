@@ -10,6 +10,7 @@ import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
+import cn.dancingsnow.nekoshop.data.ShopTextUtil;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.core.NonNullList;
 import net.minecraft.network.chat.Component;
@@ -519,8 +520,8 @@ public final class ShopService {
 
         OfferRuntimeState state = evaluateOfferState(player, offer, accountType, teamInfo);
         if (!state.unlocked()) {
-            Component lockMsg = rules.lockHint() != null && !rules.lockHint().isBlank()
-                    ? Component.translatable(rules.lockHint())
+            Component lockMsg = !ShopTextUtil.isEmpty(rules.lockHint())
+                    ? rules.lockHint()
                     : Component.translatable(state.lockReasonKey());
             return ActionResult.fail(lockMsg);
         }

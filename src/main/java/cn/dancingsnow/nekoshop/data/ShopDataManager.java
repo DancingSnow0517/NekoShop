@@ -1,6 +1,9 @@
 package cn.dancingsnow.nekoshop.data;
 
+import cn.dancingsnow.nekoshop.compat.KubeJSBridge;
 import cn.dancingsnow.nekoshop.item.PhysicalCoinItem;
+import cn.dancingsnow.nekoshop.network.ClientboundSyncShopDataPacket;
+import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -8,6 +11,8 @@ import com.google.gson.JsonObject;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
@@ -41,6 +46,8 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
     private volatile Map<ResourceLocation, OfferGroup> groups = Map.of();
     private volatile Map<ResourceLocation, ShopOffer> offers = Map.of();
     private volatile int revision = 0;
+    @Nullable
+    private volatile LoadedSnapshot lastDatapackSnapshot = null;
 
     public record LoadedSnapshot(
             List<PhysicalCoinEntry> datapackCoins,
@@ -76,9 +83,36 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
 
     @Override
     protected void apply(LoadedSnapshot snapshot, ResourceManager resourceManager, ProfilerFiller profiler) {
-        applySnapshot(snapshot.datapackCoins(), snapshot.categories().values(), snapshot.groups().values(), snapshot.offers().values());
-        LOGGER.info("NekoShop loaded {} physical coins ({} from datapack), {} categories, {} groups, {} offers",
+        this.lastDatapackSnapshot = snapshot;
+        applyWithScriptHooks(snapshot);
+        LOGGER.info("NekoShop loaded {} physical coins ({} from datapack/scripts), {} categories, {} groups, {} offers",
                 allPhysicalCoins.size(), datapackCoins.size(), categories.size(), groups.size(), offers.size());
+    }
+
+    private void applyWithScriptHooks(LoadedSnapshot snapshot) {
+        List<PhysicalCoinEntry> mutableCoins = new ArrayList<>(snapshot.datapackCoins());
+        Map<ResourceLocation, ShopCategory> mutableCategories = new LinkedHashMap<>(snapshot.categories());
+        Map<ResourceLocation, OfferGroup> mutableGroups = new LinkedHashMap<>(snapshot.groups());
+        Map<ResourceLocation, ShopOffer> mutableOffers = new LinkedHashMap<>(snapshot.offers());
+
+        KubeJSBridge.fireShopReload(mutableCoins, mutableCategories, mutableGroups, mutableOffers);
+        applySnapshot(mutableCoins, mutableCategories.values(), mutableGroups.values(), mutableOffers.values());
+    }
+
+    public void reapplyWithScriptHooks(@Nullable MinecraftServer server) {
+        LoadedSnapshot snapshot = this.lastDatapackSnapshot;
+        if (snapshot == null) {
+            return;
+        }
+        applyWithScriptHooks(snapshot);
+        LOGGER.info("NekoShop reloaded with scripts: {} physical coins, {} categories, {} groups, {} offers",
+                allPhysicalCoins.size(), categories.size(), groups.size(), offers.size());
+        if (server != null && server.getPlayerList() != null) {
+            ClientboundSyncShopDataPacket packet = ClientboundSyncShopDataPacket.fromCurrentServerData();
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                NekoShopNetwork.sendToPlayer(player, packet);
+            }
+        }
     }
 
     public void applyClientSync(List<PhysicalCoinEntry> syncedDatapackCoins,

@@ -9,8 +9,8 @@ import net.minecraft.util.GsonHelper;
 
 public record OfferGroup(
         ResourceLocation id,
-        String displayName,
-        String description,
+        Component displayName,
+        Component description,
         int maxUses,
         OfferRules.LimitScope limitScope,
         OfferRules.ResetPolicy resetPolicy,
@@ -26,9 +26,7 @@ public record OfferGroup(
     }
 
     public Component getDisplayNameComponent() {
-        return displayName == null || displayName.isBlank()
-                ? Component.literal(id.getPath())
-                : Component.translatable(displayName);
+        return ShopTextUtil.isEmpty(displayName) ? Component.literal(id.getPath()) : displayName;
     }
 
     public String getLocalizedName() {
@@ -36,14 +34,13 @@ public record OfferGroup(
     }
 
     public Component getDescriptionComponent() {
-        return description == null || description.isBlank()
-                ? Component.empty()
-                : Component.translatable(description);
+        return ShopTextUtil.nonNull(description);
     }
 
     public static OfferGroup fromJson(ResourceLocation id, JsonObject obj) {
-        String name = GsonHelper.getAsString(obj, "name", id.getPath());
-        String desc = GsonHelper.getAsString(obj, "description", "");
+        Component name = ShopTextUtil.parseComponent(obj, "name",
+                Component.translatableWithFallback(ShopTextUtil.autoTranslationKey(id, "group", null), id.getPath()));
+        Component desc = ShopTextUtil.parseComponent(obj, "description", Component.empty());
         int maxUses = Math.max(0, GsonHelper.getAsInt(obj, "max_uses", 0));
         OfferRules.LimitScope scope = OfferRules.LimitScope.parse(
                 GsonHelper.getAsString(obj, "limit_scope", maxUses > 0 ? "player" : "none")
@@ -69,8 +66,8 @@ public record OfferGroup(
 
     public void toNetwork(FriendlyByteBuf buf) {
         buf.writeResourceLocation(id);
-        buf.writeUtf(displayName);
-        buf.writeUtf(description);
+        buf.writeComponent(ShopTextUtil.nonNull(displayName));
+        buf.writeComponent(ShopTextUtil.nonNull(description));
         buf.writeVarInt(maxUses);
         buf.writeEnum(limitScope);
         buf.writeEnum(resetPolicy);
@@ -85,8 +82,8 @@ public record OfferGroup(
     public static OfferGroup fromNetwork(FriendlyByteBuf buf) {
         return new OfferGroup(
                 buf.readResourceLocation(),
-                buf.readUtf(),
-                buf.readUtf(),
+                buf.readComponent(),
+                buf.readComponent(),
                 buf.readVarInt(),
                 buf.readEnum(OfferRules.LimitScope.class),
                 buf.readEnum(OfferRules.ResetPolicy.class),

@@ -1,0 +1,1 @@
+cn.dancingsnow.nekoshop.compat.kubejs.NekoShopKubeJSPlugin

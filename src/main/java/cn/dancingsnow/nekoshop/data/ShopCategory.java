@@ -14,8 +14,8 @@ import javax.annotation.Nullable;
 
 public record ShopCategory(
         ResourceLocation id,
-        String displayName,
-        String description,
+        Component displayName,
+        Component description,
         ResourceLocation iconItem,
         int sortOrder,
         boolean enabled,
@@ -23,7 +23,7 @@ public record ShopCategory(
         int minPermissionLevel
 ) {
     public Component getDisplayNameComponent() {
-        return Component.translatable(displayName);
+        return ShopTextUtil.isEmpty(displayName) ? Component.literal(id.getPath()) : displayName;
     }
 
     public String getLocalizedName() {
@@ -31,7 +31,7 @@ public record ShopCategory(
     }
 
     public Component getDescriptionComponent() {
-        return description.isBlank() ? Component.empty() : Component.translatable(description);
+        return ShopTextUtil.nonNull(description);
     }
 
     public ItemStack getIconStack() {
@@ -43,8 +43,9 @@ public record ShopCategory(
     }
 
     public static ShopCategory fromJson(ResourceLocation id, JsonObject obj) {
-        String name = GsonHelper.getAsString(obj, "name", id.getPath());
-        String desc = GsonHelper.getAsString(obj, "description", "");
+        Component name = ShopTextUtil.parseComponent(obj, "name",
+                Component.translatableWithFallback(ShopTextUtil.autoTranslationKey(id, "category", null), id.getPath()));
+        Component desc = ShopTextUtil.parseComponent(obj, "description", Component.empty());
         ResourceLocation icon = ResourceLocation.parse(GsonHelper.getAsString(obj, "icon_item", "minecraft:emerald"));
         int sortOrder = GsonHelper.getAsInt(obj, "sort_order", 0);
         boolean enabled = GsonHelper.getAsBoolean(obj, "enabled", true);
@@ -57,8 +58,8 @@ public record ShopCategory(
 
     public void toNetwork(FriendlyByteBuf buf) {
         buf.writeResourceLocation(id);
-        buf.writeUtf(displayName);
-        buf.writeUtf(description);
+        buf.writeComponent(ShopTextUtil.nonNull(displayName));
+        buf.writeComponent(ShopTextUtil.nonNull(description));
         buf.writeResourceLocation(iconItem);
         buf.writeVarInt(sortOrder);
         buf.writeBoolean(enabled);
@@ -71,8 +72,8 @@ public record ShopCategory(
 
     public static ShopCategory fromNetwork(FriendlyByteBuf buf) {
         ResourceLocation id = buf.readResourceLocation();
-        String name = buf.readUtf();
-        String desc = buf.readUtf();
+        Component name = buf.readComponent();
+        Component desc = buf.readComponent();
         ResourceLocation icon = buf.readResourceLocation();
         int sortOrder = buf.readVarInt();
         boolean enabled = buf.readBoolean();

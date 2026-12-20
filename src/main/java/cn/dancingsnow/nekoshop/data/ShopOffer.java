@@ -24,8 +24,8 @@ public record ShopOffer(
         ResourceLocation id,
         ResourceLocation categoryId,
         @Nullable ResourceLocation groupId,
-        String displayName,
-        String description,
+        Component displayName,
+        Component description,
         OfferType type,
         long currencyInput,
         List<ItemRequirement> itemInputs,
@@ -142,8 +142,8 @@ public record ShopOffer(
     }
 
     public Component getResolvedTitleComponent() {
-        if (displayName != null && !displayName.isBlank()) {
-            return Component.translatable(displayName);
+        if (!ShopTextUtil.isEmpty(displayName)) {
+            return displayName;
         }
         if (!itemOutputs.isEmpty()) {
             ItemReward r = itemOutputs.get(0);
@@ -161,9 +161,7 @@ public record ShopOffer(
     }
 
     public Component getDescriptionComponent() {
-        return description == null || description.isBlank()
-                ? Component.empty()
-                : Component.translatable(description);
+        return ShopTextUtil.nonNull(description);
     }
 
     public String getLocalizedDescription() {
@@ -175,8 +173,8 @@ public record ShopOffer(
         ResourceLocation groupId = obj.has("group") && !obj.get("group").isJsonNull()
                 ? ResourceLocation.parse(GsonHelper.getAsString(obj, "group"))
                 : null;
-        String displayName = GsonHelper.getAsString(obj, "name", "");
-        String description = GsonHelper.getAsString(obj, "description", "");
+        Component displayName = ShopTextUtil.parseComponent(obj, "name", Component.empty());
+        Component description = ShopTextUtil.parseComponent(obj, "description", Component.empty());
         String rawType = obj.has("type") ? GsonHelper.getAsString(obj, "type") : null;
 
         long curIn = 0L;
@@ -264,8 +262,8 @@ public record ShopOffer(
         if (groupId != null) {
             buf.writeResourceLocation(groupId);
         }
-        buf.writeUtf(displayName);
-        buf.writeUtf(description);
+        buf.writeComponent(ShopTextUtil.nonNull(displayName));
+        buf.writeComponent(ShopTextUtil.nonNull(description));
         buf.writeEnum(type);
         buf.writeVarLong(currencyInput);
         buf.writeVarInt(itemInputs.size());
@@ -282,8 +280,8 @@ public record ShopOffer(
         ResourceLocation id = buf.readResourceLocation();
         ResourceLocation categoryId = buf.readResourceLocation();
         ResourceLocation groupId = buf.readBoolean() ? buf.readResourceLocation() : null;
-        String displayName = buf.readUtf();
-        String description = buf.readUtf();
+        Component displayName = buf.readComponent();
+        Component description = buf.readComponent();
         OfferType type = buf.readEnum(OfferType.class);
 
         long curIn = buf.readVarLong();

@@ -5,6 +5,7 @@ import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
+import cn.dancingsnow.nekoshop.data.ShopTextUtil;
 import cn.dancingsnow.nekoshop.registry.ModItems;
 import dev.ftb.mods.ftblibrary.config.ConfigCallback;
 import dev.ftb.mods.ftblibrary.config.ConfigValue;
@@ -286,8 +287,8 @@ public final class FtbQuestsClientCompat {
                     if (reqUnlock) {
                         tooltip.add(Component.translatable("ftbquests.reward.nekoshop.unlock_offer.entry_unlock_key",
                                 resolvedKey.toString()).withStyle(ChatFormatting.GOLD));
-                        if (!offer.rules().lockHint().isBlank()) {
-                            tooltip.add(Component.translatable(offer.rules().lockHint()).withStyle(ChatFormatting.YELLOW));
+                        if (!ShopTextUtil.isEmpty(offer.rules().lockHint())) {
+                            tooltip.add(offer.rules().lockHint().copy().withStyle(ChatFormatting.YELLOW));
                         }
                     } else {
                         tooltip.add(Component.translatable("ftbquests.reward.nekoshop.unlock_offer.entry_not_locked")
