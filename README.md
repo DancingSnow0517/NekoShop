@@ -53,6 +53,7 @@
 | **FTB Teams** | Optional | Enables shared Team Accounts, team quotas, and team settings |
 | **FTB Quests** | Optional | Adds **Unlock Shop Offer** (`nekoshop:unlock_offer`) and **Virtual Currency** (`nekoshop:currency`) rewards |
 | **KubeJS 6** (`2001.6+`) & **Rhino** | Optional | Enables custom `'nekoshop:coin'` item builder and `NekoShopEvents.register` scripting |
+| **JEI** (`15.2+`) | Optional | Look up shop Buy / Sell / Barter / Mixed offers via `R` & `U`, with live reload sync |
 
 ---
 

@@ -53,6 +53,7 @@
 | **FTB Teams** | 可选 | 启用团队共享账户、团队共享额度与队伍提现权限设置 |
 | **FTB Quests** | 可选 | 添加「解锁商店商品（`nekoshop:unlock_offer`）」与「虚拟货币奖励（`nekoshop:currency`）」两种任务奖励 |
 | **KubeJS 6**（`2001.6+`）与 **Rhino** | 可选 | 启用 `'nekoshop:coin'` 货币物品构建器与 `NekoShopEvents.register` 服务端事件 |
+| **JEI**（`15.2+`） | 可选 | 支持按 `R` / `U` 查询可购买、可出售、以物易物与混合兑换，并随热重载实时更新 |
 
 ---
 

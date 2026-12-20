@@ -1,5 +1,6 @@
 package cn.dancingsnow.nekoshop.data;
 
+import cn.dancingsnow.nekoshop.compat.JeiBridge;
 import cn.dancingsnow.nekoshop.compat.KubeJSBridge;
 import cn.dancingsnow.nekoshop.item.PhysicalCoinItem;
 import cn.dancingsnow.nekoshop.network.ClientboundSyncShopDataPacket;
@@ -120,6 +121,7 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
                                 List<OfferGroup> syncedGroups,
                                 List<ShopOffer> syncedOffers) {
         applySnapshot(syncedDatapackCoins, syncedCategories, syncedGroups, syncedOffers);
+        JeiBridge.notifyClientShopDataSynced();
     }
 
     private void applySnapshot(Collection<PhysicalCoinEntry> datapackCoinList,

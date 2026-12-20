@@ -48,6 +48,13 @@ repositories {
             includeGroup 'dev.latvian.apps'
         }
     }
+    maven {
+        name = 'BlameJared Maven'
+        url = 'https://maven.blamejared.com'
+        content {
+            includeGroup 'mezz.jei'
+        }
+    }
 }
 
 base {
@@ -160,13 +167,14 @@ dependencies {
         transitive = false
     }
 
-    // Optional FTB Teams, FTB Library, FTB Quests & KubeJS integration (compile-only + local dev runtime)
+    // Optional FTB Teams, FTB Library, FTB Quests, KubeJS & JEI integration (compile-only + local dev runtime)
     modCompileOnly "dev.architectury:architectury-forge:${architectury_version}"
     modCompileOnly "dev.ftb.mods:ftb-library-forge:${ftb_library_version}"
     modCompileOnly "dev.ftb.mods:ftb-teams-forge:${ftb_teams_version}"
     modCompileOnly "dev.ftb.mods:ftb-quests-forge:${ftb_quests_version}"
     modCompileOnly "dev.latvian.mods:rhino-forge:${rhino_version}"
     modCompileOnly "dev.latvian.mods:kubejs-forge:${kubejs_version}"
+    modCompileOnly "mezz.jei:jei-${minecraft_version}-forge:${jei_version}"
 
     modLocalRuntime "dev.architectury:architectury-forge:${architectury_version}"
     modLocalRuntime "dev.ftb.mods:ftb-library-forge:${ftb_library_version}"
@@ -174,6 +182,7 @@ dependencies {
     modLocalRuntime "dev.ftb.mods:ftb-quests-forge:${ftb_quests_version}"
     modLocalRuntime "dev.latvian.mods:rhino-forge:${rhino_version}"
     modLocalRuntime "dev.latvian.mods:kubejs-forge:${kubejs_version}"
+    modLocalRuntime "mezz.jei:jei-${minecraft_version}-forge:${jei_version}"
 }
 
 // Uncomment the lines below if you wish to configure mixin. The mixin file should be named modid.mixins.json.

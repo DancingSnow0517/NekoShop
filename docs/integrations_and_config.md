@@ -47,7 +47,18 @@ When **FTB Quests** is installed, NekoShop adds two custom reward types:
 
 ---
 
-## 4. Configuration Reference
+## 4. JEI Integration
+
+When **JEI** (`15.2+`) is installed on the client:
+- **Recipe Lookup (`R`)**: Press `R` on any item to see all NekoShop **Buy**, **Barter**, and **Mixed** offers that grant it.
+- **Usage Lookup (`U`)**: Press `U` on any item (including items matching tag requirements like `#minecraft:logs`) to see all **Sell**, **Barter**, and **Mixed** offers that accept it.
+- **Catalysts**: Pressing `U` on the **NekoShop Terminal** or any **Physical Coin** (built-in or KubeJS `'nekoshop:coin'`) opens the full NekoShop recipe category.
+- **Live Hot-Reload Sync**: Running `/reload` or `/kubejs reload server_scripts` automatically refreshes JEI's NekoShop recipes via `JeiBridge` without restarting the client.
+- **Rich Rule Tooltips**: Displays trade type badges, currency cost/reward pills, shared offer group stripes, cooldowns, quotas, price scaling, and unlock hints on hover. Offers marked `hide_when_locked: true` are automatically omitted from JEI.
+
+---
+
+## 5. Configuration Reference
 
 ### Server Config (`<world>/serverconfig/nekoshop-server.toml`)
 
@@ -75,7 +86,7 @@ Automatically saved whenever you change UI options in-game:
 
 ---
 
-## 5. Data Storage Architecture (On-Demand)
+## 6. Data Storage Architecture (On-Demand)
 
 NekoShop avoids monolithic world-save bloat by storing data where it naturally belongs:
 - **Personal balance, favorites, unlocks & player quotas**: Stored in each player's entity data via Forge Capability (`ForgeCaps → nekoshop:player_shop_data`), loaded on demand when the player joins and preserved across death/respawn.
