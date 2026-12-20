@@ -25,18 +25,18 @@ public final class NekoShopNetwork {
     public static void register() {
         CHANNEL.registerMessage(
                 nextId++,
-                SyncShopDataS2CPacket.class,
-                SyncShopDataS2CPacket::encode,
-                SyncShopDataS2CPacket::decode,
-                SyncShopDataS2CPacket::handle,
+                ClientboundSyncShopDataPacket.class,
+                ClientboundSyncShopDataPacket::encode,
+                ClientboundSyncShopDataPacket::decode,
+                ClientboundSyncShopDataPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT)
         );
         CHANNEL.registerMessage(
                 nextId++,
-                OpenShopC2SPacket.class,
-                OpenShopC2SPacket::encode,
-                OpenShopC2SPacket::decode,
-                OpenShopC2SPacket::handle,
+                ServerboundOpenShopPacket.class,
+                ServerboundOpenShopPacket::encode,
+                ServerboundOpenShopPacket::decode,
+                ServerboundOpenShopPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER)
         );
     }

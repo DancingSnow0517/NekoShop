@@ -8,15 +8,15 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-public record OpenShopC2SPacket() {
-    public static void encode(OpenShopC2SPacket pkt, FriendlyByteBuf buf) {
+public record ServerboundOpenShopPacket() {
+    public static void encode(ServerboundOpenShopPacket pkt, FriendlyByteBuf buf) {
     }
 
-    public static OpenShopC2SPacket decode(FriendlyByteBuf buf) {
-        return new OpenShopC2SPacket();
+    public static ServerboundOpenShopPacket decode(FriendlyByteBuf buf) {
+        return new ServerboundOpenShopPacket();
     }
 
-    public static void handle(OpenShopC2SPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
+    public static void handle(ServerboundOpenShopPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
         NetworkEvent.Context ctx = ctxSupplier.get();
         ctx.enqueueWork(() -> {
             ServerPlayer player = ctx.getSender();

@@ -2,7 +2,7 @@ package cn.dancingsnow.nekoshop.compat.ftblibrary;
 
 import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
-import cn.dancingsnow.nekoshop.network.OpenShopC2SPacket;
+import cn.dancingsnow.nekoshop.network.ServerboundOpenShopPacket;
 import com.mojang.logging.LogUtils;
 import dev.architectury.event.EventResult;
 import dev.ftb.mods.ftblibrary.ui.CustomClickEvent;
@@ -16,7 +16,7 @@ public final class FtbLibraryClientCompat {
     public static void init() {
         CustomClickEvent.EVENT.register(event -> {
             if (OPEN_SHOP_EVENT_ID.equals(event.id())) {
-                NekoShopNetwork.sendToServer(new OpenShopC2SPacket());
+                NekoShopNetwork.sendToServer(new ServerboundOpenShopPacket());
                 return EventResult.interruptFalse();
             }
             return EventResult.pass();
