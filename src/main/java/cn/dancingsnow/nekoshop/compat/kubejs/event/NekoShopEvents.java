@@ -1,4 +1,4 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.event;
 
 import dev.latvian.mods.kubejs.event.EventGroup;
 import dev.latvian.mods.kubejs.event.EventHandler;

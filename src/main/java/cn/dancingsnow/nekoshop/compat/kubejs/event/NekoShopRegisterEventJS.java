@@ -1,5 +1,11 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.event;
 
+import cn.dancingsnow.nekoshop.compat.kubejs.builder.CategoryBuilder;
+import cn.dancingsnow.nekoshop.compat.kubejs.builder.OfferBuilder;
+import cn.dancingsnow.nekoshop.compat.kubejs.builder.OfferGroupBuilder;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.CategoryRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.GroupRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.OfferRef;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;

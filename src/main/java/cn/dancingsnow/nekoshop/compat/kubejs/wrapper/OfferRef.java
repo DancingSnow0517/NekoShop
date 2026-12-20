@@ -1,5 +1,6 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.wrapper;
 
+import cn.dancingsnow.nekoshop.compat.kubejs.builder.OfferBuilder;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
 import net.minecraft.resources.ResourceLocation;
 

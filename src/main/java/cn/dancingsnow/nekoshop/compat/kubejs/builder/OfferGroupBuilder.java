@@ -1,5 +1,6 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.builder;
 
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.ShopText;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.OfferRules;
 import cn.dancingsnow.nekoshop.data.ShopTextUtil;

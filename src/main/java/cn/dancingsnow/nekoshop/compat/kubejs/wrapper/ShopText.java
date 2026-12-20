@@ -1,4 +1,4 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.wrapper;
 
 import cn.dancingsnow.nekoshop.data.ShopTextUtil;
 import dev.latvian.mods.kubejs.bindings.TextWrapper;

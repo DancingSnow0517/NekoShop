@@ -1,6 +1,13 @@
 package cn.dancingsnow.nekoshop.compat.kubejs;
 
 import cn.dancingsnow.nekoshop.compat.KubeJSBridge;
+import cn.dancingsnow.nekoshop.compat.kubejs.builder.CoinItemBuilder;
+import cn.dancingsnow.nekoshop.compat.kubejs.event.NekoShopEvents;
+import cn.dancingsnow.nekoshop.compat.kubejs.event.NekoShopRegisterEventJS;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.CategoryRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.GroupRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.OfferRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.ShopText;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import com.mojang.logging.LogUtils;
 import dev.latvian.mods.kubejs.KubeJSPlugin;

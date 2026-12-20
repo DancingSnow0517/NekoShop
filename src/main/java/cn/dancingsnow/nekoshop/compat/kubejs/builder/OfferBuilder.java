@@ -1,5 +1,8 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.builder;
 
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.CategoryRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.GroupRef;
+import cn.dancingsnow.nekoshop.compat.kubejs.wrapper.ShopText;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
 import cn.dancingsnow.nekoshop.data.OfferRules;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
@@ -27,12 +30,12 @@ public class OfferBuilder {
     @Setter(AccessLevel.NONE)
     private final ResourceLocation id;
 
-    @Getter(AccessLevel.PACKAGE)
+    @Getter
     @Setter(AccessLevel.NONE)
     private ResourceLocation categoryId = ResourceLocation.fromNamespaceAndPath("nekoshop", "general");
 
     @Nullable
-    @Getter(AccessLevel.PACKAGE)
+    @Getter
     @Setter(AccessLevel.NONE)
     private ResourceLocation groupId = null;
 
@@ -426,7 +429,7 @@ public class OfferBuilder {
     }
 
     @Nullable
-    static ResourceLocation parseResource(String raw, String defaultNamespace) {
+    public static ResourceLocation parseResource(String raw, String defaultNamespace) {
         if (raw == null || raw.isBlank()) {
             return null;
         }

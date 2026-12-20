@@ -1,4 +1,4 @@
-package cn.dancingsnow.nekoshop.compat.kubejs;
+package cn.dancingsnow.nekoshop.compat.kubejs.builder;
 
 import cn.dancingsnow.nekoshop.item.PhysicalCoinItem;
 import dev.latvian.mods.kubejs.item.ItemBuilder;
