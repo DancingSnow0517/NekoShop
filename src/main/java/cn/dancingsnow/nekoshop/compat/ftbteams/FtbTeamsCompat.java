@@ -1,7 +1,8 @@
-package cn.dancingsnow.nekoshop.compat;
+package cn.dancingsnow.nekoshop.compat.ftbteams;
 
 import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.economy.GlobalShopData;
 import cn.dancingsnow.nekoshop.economy.LimitRecord;
 import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;

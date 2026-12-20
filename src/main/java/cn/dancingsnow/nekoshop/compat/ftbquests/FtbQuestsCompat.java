@@ -1,7 +1,9 @@
-package cn.dancingsnow.nekoshop.compat;
+package cn.dancingsnow.nekoshop.compat.ftbquests;
 
 import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.compat.QuestBridge;
+import cn.dancingsnow.nekoshop.compat.TeamBridge;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
 import cn.dancingsnow.nekoshop.economy.GlobalShopData;

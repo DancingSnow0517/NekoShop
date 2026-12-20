@@ -1,6 +1,7 @@
 package cn.dancingsnow.nekoshop.compat;
 
 import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.compat.ftbteams.FtbTeamsCompat;
 import cn.dancingsnow.nekoshop.economy.LimitRecord;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.fml.ModList;

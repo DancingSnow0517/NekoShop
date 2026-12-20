@@ -1,5 +1,6 @@
 package cn.dancingsnow.nekoshop.compat;
 
+import cn.dancingsnow.nekoshop.compat.ftbquests.FtbQuestsCompat;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.fml.ModList;
 

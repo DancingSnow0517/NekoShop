@@ -1,4 +1,4 @@
-package cn.dancingsnow.nekoshop.compat;
+package cn.dancingsnow.nekoshop.compat.ftblibrary;
 
 import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
