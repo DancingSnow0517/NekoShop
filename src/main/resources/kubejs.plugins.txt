@@ -1,1 +1,1 @@
-cn.dancingsnow.nekoshop.compat.kubejs.NekoShopKubeJSPlugin
+cn.dancingsnow.nekoshop.integration.kubejs.NekoShopKubeJSPlugin

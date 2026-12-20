@@ -1,10 +1,10 @@
 package cn.dancingsnow.nekoshop.ui;
 
 import cn.dancingsnow.nekoshop.NekoShop;
-import cn.dancingsnow.nekoshop.NekoShopConfig;
-import cn.dancingsnow.nekoshop.NekoShopConfig.DisplayMode;
-import cn.dancingsnow.nekoshop.NekoShopConfig.SortMode;
-import cn.dancingsnow.nekoshop.compat.TeamBridge;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig.DisplayMode;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig.SortMode;
+import cn.dancingsnow.nekoshop.integration.ModIntegrations;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.OfferRules;
@@ -18,32 +18,35 @@ import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import cn.dancingsnow.nekoshop.economy.PlayerShopData;
 import cn.dancingsnow.nekoshop.economy.ShopService;
 import cn.dancingsnow.nekoshop.registry.ModItems;
-import com.lowdragmc.lowdraglib.gui.texture.ColorBorderTexture;
-import com.lowdragmc.lowdraglib.gui.texture.ColorRectTexture;
-import com.lowdragmc.lowdraglib.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib.gui.texture.ItemStackTexture;
 import com.lowdragmc.lowdraglib.gui.texture.ResourceTexture;
-import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.widget.ButtonWidget;
 import com.lowdragmc.lowdraglib.gui.widget.DraggableScrollableWidgetGroup;
 import com.lowdragmc.lowdraglib.gui.widget.ImageWidget;
 import com.lowdragmc.lowdraglib.gui.widget.LabelWidget;
 import com.lowdragmc.lowdraglib.gui.widget.TextFieldWidget;
+import com.lowdragmc.lowdraglib.gui.widget.Widget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -63,6 +66,48 @@ public class ShopRootWidget extends WidgetGroup {
     public static final int GUI_WIDTH = 360;
     public static final int GUI_HEIGHT = 220;
 
+    // Responsive dimension presets snapped to exact 6 / 7 / 8 card columns (each card 39px + 2px gap)
+    private static final int WIDTH_LARGE = 442;
+    private static final int HEIGHT_LARGE = 264;
+    private static final int WIDTH_MEDIUM = 401;
+    private static final int HEIGHT_MEDIUM = 244;
+
+    private final int guiWidth;
+    private final int guiHeight;
+    private final int rightPanelW;
+    private final int offerListW;
+    private final int offerListH;
+    private final int searchBoxW;
+    private final int balFrameY;
+
+    public static int[] resolvePreferredDimensions(boolean isClient) {
+        if (!isClient) {
+            return new int[]{GUI_WIDTH, GUI_HEIGHT};
+        }
+        return resolveClientDimensions();
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private static int[] resolveClientDimensions() {
+        NekoShopConfig.WindowSizeMode mode = NekoShopConfig.getClientWindowSizeMode();
+        if (mode == NekoShopConfig.WindowSizeMode.COMPACT) {
+            return new int[]{GUI_WIDTH, GUI_HEIGHT};
+        }
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) {
+            return new int[]{GUI_WIDTH, GUI_HEIGHT};
+        }
+        int availW = mc.getWindow().getGuiScaledWidth() - 36;
+        int availH = mc.getWindow().getGuiScaledHeight() - 32;
+        if (availW >= WIDTH_LARGE && availH >= HEIGHT_LARGE) {
+            return new int[]{WIDTH_LARGE, HEIGHT_LARGE};
+        }
+        if (availW >= WIDTH_MEDIUM && availH >= HEIGHT_MEDIUM) {
+            return new int[]{WIDTH_MEDIUM, HEIGHT_MEDIUM};
+        }
+        return new int[]{GUI_WIDTH, GUI_HEIGHT};
+    }
+
     // Server -> Client update IDs
     private static final int UPDATE_STATE = 100;
     private static final int UPDATE_TOAST = 101;
@@ -75,27 +120,6 @@ public class ShopRootWidget extends WidgetGroup {
     private static final int ACTION_DEPOSIT_ALL = 204;
     private static final int ACTION_TRANSFER = 205;
     private static final int ACTION_TOGGLE_FAVORITE = 206;
-
-    // Unified Airy Translucent-Black Glass Theme Palette
-    private static final int COL_SHELL_BG = 0x6806080C;
-    private static final int COL_SHELL_BORDER = 0x88525B6D;
-    private static final int COL_PANEL_BG = 0x38080B10;
-    private static final int COL_PANEL_BORDER = 0x44FFFFFF;
-    private static final int COL_INPUT_BG = 0x5506080C;
-    private static final int COL_BTN_BG = 0x58141822;
-    private static final int COL_BTN_HOVER = 0x38FFFFFF;
-    private static final int COL_BTN_BORDER = 0x66586276;
-    private static final int COL_SCROLL_TRACK = 0x3306080C;
-    private static final int COL_SCROLL_THUMB = 0x88788296;
-    private static final int COL_MODAL_BACKDROP = 0x7A040508;
-    private static final int COL_MODAL_BG = 0xDC0B0E16;
-    private static final int COL_MODAL_BORDER = 0xBB6E788C;
-
-    private static final int COL_TEXT_MAIN = 0xFFF2F6FC;
-    private static final int COL_TEXT_DIM = 0xFFA6B0C2;
-    private static final int COL_AQUA = 0xFF55FFFF;
-    private static final int COL_GOLD = 0xFFFFD54F;
-    private static final int COL_RED = 0xFFFF5555;
 
     // Icon textures
     private static final ResourceTexture ICON_PERSONAL = new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/account_personal.png");
@@ -151,12 +175,18 @@ public class ShopRootWidget extends WidgetGroup {
     private long toastExpireMs = 0L;
 
     // Main UI widgets
+    private WidgetGroup catFrame;
+    private WidgetGroup balFrame;
+    private WidgetGroup rightFrame;
+    private WidgetGroup searchBoxBg;
     private DraggableScrollableWidgetGroup categoryListWidget;
     private DraggableScrollableWidgetGroup offerListWidget;
     private TextFieldWidget searchField;
+    private ButtonWidget searchClearBtn;
     private ButtonWidget personalAccountBtn;
     private ButtonWidget teamAccountBtn;
     private ButtonWidget balanceClickBtn;
+    private ButtonWidget themeBtn;
     private ButtonWidget sortModeBtn;
     private ButtonWidget viewModeBtn;
 
@@ -167,9 +197,25 @@ public class ShopRootWidget extends WidgetGroup {
     private TextFieldWidget smartWithdrawField;
     private TextFieldWidget transferField;
 
+    // SDM-style secondary trade & quantity selector modal
+    private TradeModalWidget tradeModal;
+    // Live in-game theme & appearance switcher modal
+    private ThemeModalWidget themeModal;
+
     public ShopRootWidget(Player player) {
-        super(0, 0, GUI_WIDTH, GUI_HEIGHT);
+        this(player, GUI_WIDTH, GUI_HEIGHT);
+    }
+
+    public ShopRootWidget(Player player, int width, int height) {
+        super(0, 0, width, height);
         this.player = player;
+        this.guiWidth = width;
+        this.guiHeight = height;
+        this.rightPanelW = width - 100;
+        this.offerListW = rightPanelW - 8;
+        this.offerListH = height - 41;
+        this.searchBoxW = rightPanelW - 80;
+        this.balFrameY = height - 46;
 
         if (player != null && player.level().isClientSide) {
             loadClientPreferences();
@@ -177,13 +223,14 @@ public class ShopRootWidget extends WidgetGroup {
             this.activeAccount = ShopService.resolvePreferredAccount(sp);
         }
 
-        setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_SHELL_BG),
-                new ColorBorderTexture(1, COL_SHELL_BORDER)
+        setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.shellBg(), ShopUiDraw.shellBorder(), ShopUiDraw.rShell()
         ));
 
         buildMainLayout();
         buildWithdrawModal();
+        buildTradeModal();
+        buildThemeModal();
     }
 
     private void loadClientPreferences() {
@@ -193,43 +240,45 @@ public class ShopRootWidget extends WidgetGroup {
     }
 
     private void buildMainLayout() {
-        // ===== LEFT TOP: CATEGORIES PANEL (x=6, y=6, w=84, h=164) =====
-        WidgetGroup catFrame = new WidgetGroup(6, 6, 84, 164);
+        int catFrameH = balFrameY - 10;
+        // ===== LEFT TOP: CATEGORIES PANEL =====
+        catFrame = new WidgetGroup(6, 6, 84, catFrameH);
         catFrame.setClientSideWidget();
-        catFrame.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_PANEL_BG),
-                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        catFrame.setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rPanel()
         ));
         addWidget(catFrame);
 
-        categoryListWidget = new DraggableScrollableWidgetGroup(8, 8, 80, 160);
+        categoryListWidget = new DraggableScrollableWidgetGroup(8, 8, 80, catFrameH - 4);
         categoryListWidget.setClientSideWidget();
-        categoryListWidget.setYScrollBarWidth(3);
-        categoryListWidget.setYBarStyle(new ColorRectTexture(COL_SCROLL_TRACK), new ColorRectTexture(COL_SCROLL_THUMB));
+        categoryListWidget.setYScrollBarWidth(4);
+        categoryListWidget.setYBarStyle(
+                ShopUiDraw.roundFill(ShopUiDraw.scrollTrack(), ShopUiDraw.rScroll()),
+                ShopUiDraw.roundFill(ShopUiDraw.scrollThumb(), ShopUiDraw.rScroll())
+        );
         addWidget(categoryListWidget);
 
-        // ===== LEFT BOTTOM: BALANCE PANEL (x=6, y=174, w=84, h=40) =====
-        WidgetGroup balFrame = new WidgetGroup(6, 174, 84, 40);
+        // ===== LEFT BOTTOM: BALANCE PANEL =====
+        balFrame = new WidgetGroup(6, balFrameY, 84, 40);
         balFrame.setClientSideWidget();
-        balFrame.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_PANEL_BG),
-                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        balFrame.setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rPanel()
         ));
         addWidget(balFrame);
 
         // Side-by-side Personal & Team account icon buttons (top-left of balance box)
-        personalAccountBtn = new ButtonWidget(8, 176, 14, 14, cd -> {
-            if (cd.isRemote && !withdrawModalOpen && activeAccount != AccountType.PERSONAL) {
+        personalAccountBtn = new ButtonWidget(8, balFrameY + 2, 14, 14, cd -> {
+            if (cd.isRemote && !isAnyModalOpen() && activeAccount != AccountType.PERSONAL) {
                 NekoShopConfig.setClientPreferredAccount(AccountType.PERSONAL);
                 sendSwitchAccount(AccountType.PERSONAL, false);
             }
         });
         personalAccountBtn.setClientSideWidget();
-        personalAccountBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        personalAccountBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtnSm()));
         addWidget(personalAccountBtn);
 
-        teamAccountBtn = new ButtonWidget(24, 176, 14, 14, cd -> {
-            if (cd.isRemote && !withdrawModalOpen) {
+        teamAccountBtn = new ButtonWidget(24, balFrameY + 2, 14, 14, cd -> {
+            if (cd.isRemote && !isAnyModalOpen()) {
                 if (!teamFeatureEnabled) {
                     showLocalToast(Component.translatable("nekoshop.msg.team_disabled").getString(), false);
                     return;
@@ -245,50 +294,90 @@ public class ShopRootWidget extends WidgetGroup {
             }
         });
         teamAccountBtn.setClientSideWidget();
-        teamAccountBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        teamAccountBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtnSm()));
         addWidget(teamAccountBtn);
 
-        balanceClickBtn = new ButtonWidget(8, 191, 80, 21, IGuiTexture.EMPTY, cd -> {
-            if (cd.isRemote && !withdrawModalOpen) {
+        balanceClickBtn = new ButtonWidget(8, balFrameY + 17, 80, 21, IGuiTexture.EMPTY, cd -> {
+            if (cd.isRemote && !isAnyModalOpen()) {
                 setWithdrawModalOpen(true);
             }
         });
         balanceClickBtn.setClientSideWidget();
-        balanceClickBtn.setHoverTexture(new ColorRectTexture(0x22FFFFFF));
+        balanceClickBtn.setHoverTexture(ShopUiDraw.roundHover(0x20FFFFFF, ShopUiDraw.rBtn()));
         addWidget(balanceClickBtn);
 
-        // ===== RIGHT MAIN SHOP PANEL (x=94, y=6, w=260, h=208) =====
-        WidgetGroup rightFrame = new WidgetGroup(94, 6, 260, 208);
+        // ===== RIGHT MAIN SHOP PANEL =====
+        rightFrame = new WidgetGroup(94, 6, rightPanelW, guiHeight - 12);
         rightFrame.setClientSideWidget();
-        rightFrame.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_PANEL_BG),
-                new ColorBorderTexture(1, COL_PANEL_BORDER)
+        rightFrame.setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rPanel()
         ));
         addWidget(rightFrame);
 
-        WidgetGroup searchBoxBg = new WidgetGroup(99, 10, 176, 16);
+        searchBoxBg = new WidgetGroup(99, 10, searchBoxW, 16);
         searchBoxBg.setClientSideWidget();
-        searchBoxBg.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_INPUT_BG),
-                new ColorBorderTexture(1, COL_BTN_BORDER)
+        searchBoxBg.setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.inputBg(), ShopUiDraw.inputBorder(), ShopUiDraw.rInput()
         ));
         addWidget(searchBoxBg);
 
-        searchField = new TextFieldWidget(103, 14, 168, 10, () -> searchQuery, val -> {
+        searchField = new TextFieldWidget(104, 14, searchBoxW - 22, 10, () -> searchQuery, val -> {
             String next = val == null ? "" : val.trim();
             if (!next.equals(searchQuery)) {
                 searchQuery = next;
+                updateSearchClearButton();
                 rebuildOfferList(false);
             }
         });
         searchField.setClientSideWidget();
         searchField.setBordered(false);
-        searchField.setTextColor(COL_TEXT_MAIN);
-        searchField.setMaxStringLength(36);
+        searchField.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
+        searchField.setMaxStringLength(48);
         addWidget(searchField);
 
-        sortModeBtn = new ButtonWidget(313, 10, 16, 16, cd -> {
-            if (cd.isRemote && !withdrawModalOpen) {
+        searchClearBtn = new ButtonWidget(99 + searchBoxW - 15, 11, 14, 14,
+                ShopUiDraw.roundFlatButton("×", 0x00000000, 0x00000000, ShopUiDraw.COL_TEXT_DIM, ShopUiDraw.rBtnSm()),
+                cd -> {
+                    if (cd.isRemote && !isAnyModalOpen() && !searchQuery.isEmpty()) {
+                        searchQuery = "";
+                        searchField.setCurrentString("");
+                        updateSearchClearButton();
+                        rebuildOfferList(false);
+                    }
+                });
+        searchClearBtn.setClientSideWidget();
+        searchClearBtn.setHoverTexture(ShopUiDraw.roundHover(0x28FFFFFF, ShopUiDraw.rBtnSm()));
+        searchClearBtn.setHoverTooltips(List.of(Component.translatable("nekoshop.ui.search_clear").withStyle(ChatFormatting.GRAY)));
+        searchClearBtn.setVisible(false);
+        searchClearBtn.setActive(false);
+        addWidget(searchClearBtn);
+
+        int viewBtnX = 94 + rightPanelW - 21;
+        int sortBtnX = viewBtnX - 20;
+        int themeBtnX = sortBtnX - 20;
+
+        themeBtn = new ButtonWidget(themeBtnX, 10, 16, 16, cd -> {
+            if (cd.isRemote && !isAnyModalOpen()) {
+                if (cd.button == 1) {
+                    // Right-click quick-cycles theme presets without opening modal
+                    NekoShopConfig.UiThemePreset[] presets = NekoShopConfig.UiThemePreset.values();
+                    NekoShopConfig.UiThemePreset cur = NekoShopConfig.getClientThemePreset();
+                    NekoShopConfig.UiThemePreset next = presets[(cur.ordinal() + 1) % presets.length];
+                    NekoShopConfig.setClientThemePreset(next);
+                    applyThemeToWidgets();
+                    showLocalToast(Component.translatable("nekoshop.ui.theme_switched",
+                            ThemeModalWidget.getPresetLabel(next)).getString(), true);
+                } else {
+                    openThemeModal();
+                }
+            }
+        });
+        themeBtn.setClientSideWidget();
+        themeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
+        addWidget(themeBtn);
+
+        sortModeBtn = new ButtonWidget(sortBtnX, 10, 16, 16, cd -> {
+            if (cd.isRemote && !isAnyModalOpen()) {
                 sortMode = (sortMode == SortMode.SMART) ? SortMode.NAME : SortMode.SMART;
                 NekoShopConfig.setClientSortMode(sortMode);
                 updateHeaderButtons();
@@ -296,37 +385,119 @@ public class ShopRootWidget extends WidgetGroup {
             }
         });
         sortModeBtn.setClientSideWidget();
-        sortModeBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        sortModeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
         addWidget(sortModeBtn);
 
-        viewModeBtn = new ButtonWidget(333, 10, 16, 16, cd -> {
-            if (cd.isRemote && !withdrawModalOpen) {
-                displayMode = (displayMode == DisplayMode.LIST) ? DisplayMode.CARD : DisplayMode.LIST;
+        viewModeBtn = new ButtonWidget(viewBtnX, 10, 16, 16, cd -> {
+            if (cd.isRemote && !isAnyModalOpen()) {
+                displayMode = switch (displayMode) {
+                    case LIST -> DisplayMode.CARD;
+                    case CARD -> DisplayMode.SHOWCASE;
+                    case SHOWCASE -> DisplayMode.LIST;
+                };
                 NekoShopConfig.setClientDisplayMode(displayMode);
                 updateHeaderButtons();
                 rebuildOfferList(false);
             }
         });
         viewModeBtn.setClientSideWidget();
-        viewModeBtn.setHoverTexture(new ColorRectTexture(COL_BTN_HOVER));
+        viewModeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
         addWidget(viewModeBtn);
 
-        offerListWidget = new DraggableScrollableWidgetGroup(98, 31, 252, 179);
+        offerListWidget = new DraggableScrollableWidgetGroup(98, 31, offerListW, offerListH);
         offerListWidget.setClientSideWidget();
-        offerListWidget.setYScrollBarWidth(3);
-        offerListWidget.setYBarStyle(new ColorRectTexture(COL_SCROLL_TRACK), new ColorRectTexture(COL_SCROLL_THUMB));
+        offerListWidget.setYScrollBarWidth(4);
+        offerListWidget.setYBarStyle(
+                ShopUiDraw.roundFill(ShopUiDraw.scrollTrack(), ShopUiDraw.rScroll()),
+                ShopUiDraw.roundFill(ShopUiDraw.scrollThumb(), ShopUiDraw.rScroll())
+        );
         addWidget(offerListWidget);
+
+        // Main-layer decorative text & focus ring drawn BEFORE modals so modals cleanly layer on top
+        Widget mainLayerDecor = new Widget(0, 0, guiWidth, guiHeight) {
+            @Override
+            @OnlyIn(Dist.CLIENT)
+            public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+                Font font = Minecraft.getInstance().font;
+                int gx = getPositionX();
+                int gy = getPositionY();
+
+                // Top hairline divider inside right panel & subtle 1px glass top highlights (SDM2 sheen)
+                ShopUiDraw.drawTopHighlight(graphics, gx, gy, guiWidth, ShopUiDraw.rShell(), ShopUiDraw.COL_TOP_HIGHLIGHT);
+                ShopUiDraw.drawTopHighlight(graphics, gx + 6, gy + 6, 84, ShopUiDraw.rPanel(), 0x12FFFFFF);
+                ShopUiDraw.drawTopHighlight(graphics, gx + 6, gy + balFrameY, 84, ShopUiDraw.rPanel(), 0x12FFFFFF);
+                ShopUiDraw.drawTopHighlight(graphics, gx + 94, gy + 6, rightPanelW, ShopUiDraw.rPanel(), 0x12FFFFFF);
+                graphics.fill(gx + 101, gy + 28, gx + 94 + rightPanelW - 7, gy + 29, ShopUiDraw.COL_DIVIDER);
+
+                // Theme palette glowing accent icon inside themeBtn
+                if (themeBtn != null) {
+                    int tcx = themeBtn.getPositionX() + 8;
+                    int tcy = themeBtn.getPositionY() + 8;
+                    ShopUiDraw.drawDot(graphics, tcx, tcy, 4.6F, ShopUiDraw.accentWithAlpha(0x3C));
+                    ShopUiDraw.drawDot(graphics, tcx, tcy, 3.4F, ShopUiDraw.accent());
+                    ShopUiDraw.drawDot(graphics, tcx - 1, tcy - 1, 1.2F, 0xCCFFFFFF);
+                }
+
+                // Custom Showcase view glyph inside viewModeBtn when in SHOWCASE mode
+                if (viewModeBtn != null && displayMode == DisplayMode.SHOWCASE) {
+                    int vx = viewModeBtn.getPositionX();
+                    int vy = viewModeBtn.getPositionY();
+                    ShopUiDraw.drawRoundPanel(graphics, vx + 3, vy + 3, 10, 10, 2.0F,
+                            ShopUiDraw.accentWithAlpha(0x28), ShopUiDraw.accent());
+                    ShopUiDraw.drawRoundFill(graphics, vx + 5, vy + 5, 6, 4, 1.0F, ShopUiDraw.accent());
+                    graphics.fill(vx + 5, vy + 10, vx + 11, vy + 11, 0xCCFFFFFF);
+                }
+
+                // Search box focus ring & placeholder
+                if (!isAnyModalOpen() && searchField.isFocus()) {
+                    ShopUiDraw.drawRoundBorder(graphics, gx + 99, gy + 10, searchBoxW, 16, ShopUiDraw.rInput(), 1.0F, ShopUiDraw.inputFocus());
+                }
+                if (searchQuery.isEmpty() && !searchField.isFocus()) {
+                    String ph = Component.translatable("nekoshop.ui.search_placeholder").getString();
+                    graphics.drawString(font, font.plainSubstrByWidth(ph, searchBoxW - 14), gx + 104, gy + 14, 0xFF7D8699, false);
+                }
+
+                // Left-bottom Balance Box number rendering
+                boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
+                String balStr = NekoShopConfig.formatCurrency(getActiveBalance());
+                int balColor = isTeam ? ShopUiDraw.accent() : ShopUiDraw.COL_GOLD;
+                int availW = 76;
+                int textW = font.width(balStr);
+                PoseStack pose = graphics.pose();
+                pose.pushPose();
+                if (textW > availW) {
+                    float scale = Math.max(0.65F, (float) availW / textW);
+                    pose.translate(gx + 48, gy + balFrameY + 24, 0.0F);
+                    pose.scale(scale, scale, 1.0F);
+                    graphics.drawCenteredString(font, balStr, 0, 0, balColor);
+                } else {
+                    graphics.drawCenteredString(font, balStr, gx + 48, gy + balFrameY + 23, balColor);
+                }
+                pose.popPose();
+            }
+        };
+        mainLayerDecor.setClientSideWidget();
+        mainLayerDecor.setActive(false);
+        addWidget(mainLayerDecor);
+    }
+
+    private void updateSearchClearButton() {
+        boolean show = !searchQuery.isEmpty() && !isAnyModalOpen();
+        if (searchClearBtn != null) {
+            searchClearBtn.setVisible(show);
+            searchClearBtn.setActive(show);
+        }
     }
 
     private void buildWithdrawModal() {
-        withdrawModalBackdrop = new WidgetGroup(0, 0, GUI_WIDTH, GUI_HEIGHT);
+        withdrawModalBackdrop = new WidgetGroup(0, 0, guiWidth, guiHeight);
         withdrawModalBackdrop.setClientSideWidget();
-        withdrawModalBackdrop.setBackground(new ColorRectTexture(COL_MODAL_BACKDROP));
+        withdrawModalBackdrop.setBackground(ShopUiDraw.roundFill(ShopUiDraw.modalBackdrop(), ShopUiDraw.rShell()));
         withdrawModalBackdrop.setVisible(false);
         withdrawModalBackdrop.setActive(false);
         addWidget(withdrawModalBackdrop);
 
-        ButtonWidget outsideClick = new ButtonWidget(0, 0, GUI_WIDTH, GUI_HEIGHT, IGuiTexture.EMPTY, cd -> {
+        ButtonWidget outsideClick = new ButtonWidget(0, 0, guiWidth, guiHeight, IGuiTexture.EMPTY, cd -> {
             if (cd.isRemote && withdrawModalOpen) {
                 setWithdrawModalOpen(false);
             }
@@ -336,13 +507,12 @@ public class ShopRootWidget extends WidgetGroup {
 
         int modalW = 256;
         int modalH = 190;
-        int mx = (GUI_WIDTH - modalW) / 2;
-        int my = (GUI_HEIGHT - modalH) / 2;
+        int mx = (guiWidth - modalW) / 2;
+        int my = (guiHeight - modalH) / 2;
         withdrawModalPanel = new DraggableModalPanel(mx, my, modalW, modalH);
         withdrawModalPanel.setClientSideWidget();
-        withdrawModalPanel.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_MODAL_BG),
-                new ColorBorderTexture(1, COL_MODAL_BORDER)
+        withdrawModalPanel.setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.modalBg(), ShopUiDraw.modalBorder(), ShopUiDraw.rModal()
         ));
         withdrawModalBackdrop.addWidget(withdrawModalPanel);
 
@@ -350,7 +520,7 @@ public class ShopRootWidget extends WidgetGroup {
         withdrawModalContent.setClientSideWidget();
         withdrawModalPanel.addWidget(withdrawModalContent);
 
-        smartWithdrawField = new TextFieldWidget(57, 135, 110, 10,
+        smartWithdrawField = new TextFieldWidget(58, 135, 108, 10,
                 () -> String.valueOf(smartWithdrawAmount),
                 val -> {
                     try {
@@ -361,11 +531,11 @@ public class ShopRootWidget extends WidgetGroup {
                 });
         smartWithdrawField.setClientSideWidget();
         smartWithdrawField.setBordered(false);
-        smartWithdrawField.setTextColor(COL_TEXT_MAIN);
+        smartWithdrawField.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
         smartWithdrawField.setNumbersOnly(1L, 1_000_000_000L);
         withdrawModalPanel.addWidget(smartWithdrawField);
 
-        transferField = new TextFieldWidget(11, 172, 70, 10,
+        transferField = new TextFieldWidget(12, 172, 68, 10,
                 () -> String.valueOf(transferAmount),
                 val -> {
                     try {
@@ -376,9 +546,164 @@ public class ShopRootWidget extends WidgetGroup {
                 });
         transferField.setClientSideWidget();
         transferField.setBordered(false);
-        transferField.setTextColor(COL_TEXT_MAIN);
+        transferField.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
         transferField.setNumbersOnly(1L, 1_000_000_000L);
         withdrawModalPanel.addWidget(transferField);
+    }
+
+    private void buildTradeModal() {
+        tradeModal = new TradeModalWidget(new TradeModalWidget.Host() {
+            @Override
+            public Player getPlayer() {
+                return player;
+            }
+
+            @Nullable
+            @Override
+            public ShopService.OfferRuntimeState getOfferState(ResourceLocation offerId) {
+                return offerStates.get(offerId);
+            }
+
+            @Override
+            public boolean isFavorite(ResourceLocation offerId) {
+                return favorites.contains(offerId);
+            }
+
+            @Override
+            public AccountType getActiveAccount() {
+                return activeAccount;
+            }
+
+            @Override
+            public boolean hasTeam() {
+                return hasTeam;
+            }
+
+            @Override
+            public String getTeamName() {
+                return teamName;
+            }
+
+            @Override
+            public long getActiveBalance() {
+                return ShopRootWidget.this.getActiveBalance();
+            }
+
+            @Override
+            public void executeOffer(ResourceLocation offerId, int quantity) {
+                sendExecuteOffer(offerId, quantity);
+            }
+
+            @Override
+            public void toggleFavorite(ResourceLocation offerId) {
+                sendToggleFavorite(offerId);
+            }
+
+            @Override
+            public void onTradeModalClosed() {
+                if (!withdrawModalOpen && (themeModal == null || !themeModal.isOpen())) {
+                    setMainControlsActive(true);
+                }
+            }
+        }, guiWidth, guiHeight);
+        addWidget(tradeModal);
+    }
+
+    private void buildThemeModal() {
+        themeModal = new ThemeModalWidget(new ThemeModalWidget.Host() {
+            @Override
+            public void onThemeChanged() {
+                applyThemeToWidgets();
+            }
+
+            @Override
+            public void onWindowSizeChanged(NekoShopConfig.WindowSizeMode mode) {
+                showLocalToast(Component.translatable("nekoshop.ui.theme_window_size_saved").getString(), true);
+            }
+
+            @Override
+            public void onThemeModalClosed() {
+                if (!withdrawModalOpen && (tradeModal == null || !tradeModal.isOpen())) {
+                    setMainControlsActive(true);
+                }
+            }
+        }, guiWidth, guiHeight);
+        addWidget(themeModal);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void applyThemeToWidgets() {
+        setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.shellBg(), ShopUiDraw.shellBorder(), ShopUiDraw.rShell()
+        ));
+        if (catFrame != null) {
+            catFrame.setBackground(ShopUiDraw.roundPanel(
+                    ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rPanel()
+            ));
+        }
+        if (balFrame != null) {
+            balFrame.setBackground(ShopUiDraw.roundPanel(
+                    ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rPanel()
+            ));
+        }
+        if (rightFrame != null) {
+            rightFrame.setBackground(ShopUiDraw.roundPanel(
+                    ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rPanel()
+            ));
+        }
+        if (searchBoxBg != null) {
+            searchBoxBg.setBackground(ShopUiDraw.roundPanel(
+                    ShopUiDraw.inputBg(), ShopUiDraw.inputBorder(), ShopUiDraw.rInput()
+            ));
+        }
+        if (categoryListWidget != null) {
+            categoryListWidget.setYBarStyle(
+                    ShopUiDraw.roundFill(ShopUiDraw.scrollTrack(), ShopUiDraw.rScroll()),
+                    ShopUiDraw.roundFill(ShopUiDraw.scrollThumb(), ShopUiDraw.rScroll())
+            );
+        }
+        if (offerListWidget != null) {
+            offerListWidget.setYBarStyle(
+                    ShopUiDraw.roundFill(ShopUiDraw.scrollTrack(), ShopUiDraw.rScroll()),
+                    ShopUiDraw.roundFill(ShopUiDraw.scrollThumb(), ShopUiDraw.rScroll())
+            );
+        }
+        if (personalAccountBtn != null) {
+            personalAccountBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtnSm()));
+        }
+        if (teamAccountBtn != null) {
+            teamAccountBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtnSm()));
+        }
+        if (balanceClickBtn != null) {
+            balanceClickBtn.setHoverTexture(ShopUiDraw.roundHover(0x20FFFFFF, ShopUiDraw.rBtn()));
+        }
+        if (themeBtn != null) {
+            themeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
+        }
+        if (sortModeBtn != null) {
+            sortModeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
+        }
+        if (viewModeBtn != null) {
+            viewModeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
+        }
+        if (withdrawModalBackdrop != null) {
+            withdrawModalBackdrop.setBackground(ShopUiDraw.roundFill(ShopUiDraw.modalBackdrop(), ShopUiDraw.rShell()));
+        }
+        if (withdrawModalPanel != null) {
+            withdrawModalPanel.setBackground(ShopUiDraw.roundPanel(
+                    ShopUiDraw.modalBg(), ShopUiDraw.modalBorder(), ShopUiDraw.rModal()
+            ));
+        }
+        if (tradeModal != null) {
+            tradeModal.applyTheme();
+        }
+        if (themeModal != null) {
+            themeModal.applyTheme();
+        }
+        updateHeaderButtons();
+        if (withdrawModalOpen) {
+            rebuildWithdrawModal();
+        }
     }
 
     // ==================== LDLIB1 SYNC LIFECYCLE ====================
@@ -433,6 +758,7 @@ public class ShopRootWidget extends WidgetGroup {
             boolean ok = buffer.readBoolean();
             Component msg = buffer.readComponent();
             showLocalToast(msg.getString(), ok);
+            playResultSound(ok);
         } else {
             super.readUpdateInfo(id, buffer);
         }
@@ -449,7 +775,7 @@ public class ShopRootWidget extends WidgetGroup {
                 AccountType requested = buffer.readEnum(AccountType.class);
                 boolean silent = buffer.readBoolean();
                 PlayerShopCapability.get(serverPlayer).setPreferredAccount(requested);
-                Optional<TeamBridge.TeamInfo> team = TeamBridge.getTeamInfo(serverPlayer);
+                Optional<ModIntegrations.TeamInfo> team = ModIntegrations.getTeamInfo(serverPlayer);
                 if (requested == AccountType.TEAM && team.isPresent()) {
                     activeAccount = AccountType.TEAM;
                     if (!silent) {
@@ -521,10 +847,10 @@ public class ShopRootWidget extends WidgetGroup {
         PlayerShopData playerData = PlayerShopCapability.get(serverPlayer);
         playerData.ensureInitialBalance();
 
-        teamFeatureEnabled = TeamBridge.isTeamFeatureEnabled();
-        Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(serverPlayer);
+        teamFeatureEnabled = ModIntegrations.isTeamFeatureEnabled();
+        Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(serverPlayer);
         if (optTeam.isPresent()) {
-            TeamBridge.TeamInfo ti = optTeam.get();
+            ModIntegrations.TeamInfo ti = optTeam.get();
             hasTeam = true;
             teamName = ti.teamName();
             canTeamWithdraw = ti.canWithdraw();
@@ -536,13 +862,13 @@ public class ShopRootWidget extends WidgetGroup {
         }
 
         personalBalance = playerData.getBalance();
-        teamBalance = optTeam.map(ti -> TeamBridge.getTeamBalance(ti.teamId())).orElse(0L);
+        teamBalance = optTeam.map(ti -> ModIntegrations.getTeamBalance(ti.teamId())).orElse(0L);
 
         favorites.clear();
         favorites.addAll(playerData.getFavorites());
 
         offerStates.clear();
-        TeamBridge.TeamInfo teamInfo = optTeam.orElse(null);
+        ModIntegrations.TeamInfo teamInfo = optTeam.orElse(null);
         for (ShopOffer offer : ShopDataManager.get().getActiveOffers()) {
             offerStates.put(offer.id(), ShopService.evaluateOfferState(serverPlayer, offer, activeAccount, teamInfo));
         }
@@ -705,18 +1031,34 @@ public class ShopRootWidget extends WidgetGroup {
     @Override
     @OnlyIn(Dist.CLIENT)
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (themeModal != null && themeModal.isOpen()) {
+            return themeModal.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (tradeModal != null && tradeModal.isOpen()) {
+            return tradeModal.keyPressed(keyCode, scanCode, modifiers);
+        }
         if (withdrawModalOpen && keyCode == GLFW.GLFW_KEY_ESCAPE) {
             setWithdrawModalOpen(false);
             return true;
         }
+        if (!isAnyModalOpen() && keyCode == GLFW.GLFW_KEY_F && Screen.hasControlDown()) {
+            searchField.setFocus(true);
+            return true;
+        }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private boolean isAnyModalOpen() {
+        return withdrawModalOpen
+                || (tradeModal != null && tradeModal.isOpen())
+                || (themeModal != null && themeModal.isOpen());
     }
 
     @OnlyIn(Dist.CLIENT)
     private void updateHoverState(int mouseX, int mouseY) {
         hoveredOfferId = null;
         hoveredGroupId = null;
-        if (!withdrawModalOpen && offerListWidget.isActive() && offerListWidget.isMouseOverElement(mouseX, mouseY)) {
+        if (!isAnyModalOpen() && offerListWidget.isActive() && offerListWidget.isMouseOverElement(mouseX, mouseY)) {
             for (var child : offerListWidget.widgets) {
                 if (child instanceof OfferEntryWidget entry
                         && entry.isVisible()
@@ -746,41 +1088,29 @@ public class ShopRootWidget extends WidgetGroup {
 
         super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
 
-        Font font = Minecraft.getInstance().font;
-        int gx = getPositionX();
-        int gy = getPositionY();
-
-        // Top hairline divider inside right panel
-        graphics.fill(gx + 98, gy + 28, gx + 350, gy + 29, 0x33FFFFFF);
-
-        // Search box placeholder when empty
-        if (searchQuery.isEmpty() && !searchField.isFocus()) {
-            String ph = Component.translatable("nekoshop.ui.search_placeholder").getString();
-            graphics.drawString(font, ph, gx + 103, gy + 14, 0xFF7D8699, false);
+        if (withdrawModalOpen && withdrawModalPanel != null) {
+            int mx = withdrawModalPanel.getPositionX();
+            int my = withdrawModalPanel.getPositionY();
+            if (smartWithdrawField.isFocus()) {
+                ShopUiDraw.drawRoundBorder(graphics, mx + 54, my + 132, 116, 14, ShopUiDraw.rBtn(), 1.0F, ShopUiDraw.inputFocus());
+            }
+            if (transferField.isVisible() && transferField.isFocus()) {
+                ShopUiDraw.drawRoundBorder(graphics, mx + 8, my + 169, 76, 14, ShopUiDraw.rBtn(), 1.0F, ShopUiDraw.inputFocus());
+            }
         }
-
-        // Left-bottom Balance Box number rendering (no redundant text beside account icons)
-        boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
-        String balStr = NekoShopConfig.formatCurrency(getActiveBalance());
-        int balColor = isTeam ? COL_AQUA : COL_GOLD;
-        int availW = 76;
-        int textW = font.width(balStr);
-        PoseStack pose = graphics.pose();
-        pose.pushPose();
-        if (textW > availW) {
-            float scale = Math.max(0.65F, (float) availW / textW);
-            pose.translate(gx + 48, gy + 198, 0.0F);
-            pose.scale(scale, scale, 1.0F);
-            graphics.drawCenteredString(font, balStr, 0, 0, balColor);
-        } else {
-            graphics.drawCenteredString(font, balStr, gx + 48, gy + 197, balColor);
-        }
-        pose.popPose();
     }
 
     @Override
     @OnlyIn(Dist.CLIENT)
     public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        if (themeModal != null && themeModal.isOpen()) {
+            themeModal.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+            return;
+        }
+        if (tradeModal != null && tradeModal.isOpen()) {
+            tradeModal.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+            return;
+        }
         if (withdrawModalOpen) {
             withdrawModalBackdrop.drawInForeground(graphics, mouseX, mouseY, partialTicks);
             return;
@@ -795,18 +1125,19 @@ public class ShopRootWidget extends WidgetGroup {
 
         if (!toastText.isEmpty() && System.currentTimeMillis() < toastExpireMs) {
             Font font = Minecraft.getInstance().font;
-            String clipped = font.plainSubstrByWidth(toastText, 236);
-            int tw = font.width(clipped) + 14;
-            int tx = getPositionX() + (GUI_WIDTH - tw) / 2;
-            int ty = getPositionY() + GUI_HEIGHT - 19;
+            String clipped = font.plainSubstrByWidth(toastText, Math.max(220, guiWidth - 110));
+            int tw = font.width(clipped) + 18;
+            int th = 14;
+            int tx = getPositionX() + (guiWidth - tw) / 2;
+            int ty = getPositionY() + guiHeight - 20;
             int border = toastSuccess ? 0xCC55FF55 : 0xCCFF5555;
             int col = toastSuccess ? 0xFF7CFC9A : 0xFFFF8080;
 
+            RenderSystem.disableDepthTest();
+            ShopUiDraw.drawRoundPanel(graphics, tx, ty, tw, th, ShopUiDraw.rToast(), ShopUiDraw.modalBg(), border);
             PoseStack pose = graphics.pose();
             pose.pushPose();
             pose.translate(0.0F, 0.0F, 350.0F);
-            graphics.fill(tx - 1, ty - 1, tx + tw + 1, ty + 14, border);
-            graphics.fill(tx, ty, tx + tw, ty + 13, 0xCC0A0C12);
             graphics.drawCenteredString(font, clipped, tx + tw / 2, ty + 3, col);
             pose.popPose();
         }
@@ -820,19 +1151,70 @@ public class ShopRootWidget extends WidgetGroup {
     }
 
     @OnlyIn(Dist.CLIENT)
+    private void playResultSound(boolean success) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc != null && mc.getSoundManager() != null) {
+            if (success) {
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25F, 0.35F));
+            } else {
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F, 0.45F));
+            }
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void setMainControlsActive(boolean active) {
+        searchField.setActive(active);
+        categoryListWidget.setActive(active);
+        offerListWidget.setActive(active);
+        personalAccountBtn.setActive(active);
+        teamAccountBtn.setActive(active);
+        balanceClickBtn.setActive(active);
+        if (themeBtn != null) {
+            themeBtn.setActive(active);
+        }
+        sortModeBtn.setActive(active);
+        viewModeBtn.setActive(active);
+        updateSearchClearButton();
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void openThemeModal() {
+        if (withdrawModalOpen) {
+            setWithdrawModalOpen(false);
+        }
+        if (tradeModal != null && tradeModal.isOpen()) {
+            tradeModal.close();
+        }
+        setMainControlsActive(false);
+        themeModal.open();
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void openTradeModal(ResourceLocation targetOfferId) {
+        if (withdrawModalOpen) {
+            setWithdrawModalOpen(false);
+        }
+        if (themeModal != null && themeModal.isOpen()) {
+            themeModal.close();
+        }
+        setMainControlsActive(false);
+        tradeModal.open(targetOfferId);
+    }
+
+    @OnlyIn(Dist.CLIENT)
     private void setWithdrawModalOpen(boolean open) {
+        if (open && tradeModal != null && tradeModal.isOpen()) {
+            tradeModal.close();
+        }
+        if (open && themeModal != null && themeModal.isOpen()) {
+            themeModal.close();
+        }
         this.withdrawModalOpen = open;
         withdrawModalBackdrop.setVisible(open);
         withdrawModalBackdrop.setActive(open);
 
-        searchField.setActive(!open);
-        categoryListWidget.setActive(!open);
-        offerListWidget.setActive(!open);
-        personalAccountBtn.setActive(!open);
-        teamAccountBtn.setActive(!open);
-        balanceClickBtn.setActive(!open);
-        sortModeBtn.setActive(!open);
-        viewModeBtn.setActive(!open);
+        setMainControlsActive(!open);
 
         if (withdrawModalPanel != null) {
             withdrawModalPanel.stopDragging();
@@ -864,6 +1246,9 @@ public class ShopRootWidget extends WidgetGroup {
             if (forceRebuild || modalHash != lastRenderedModalHash) {
                 rebuildWithdrawModal();
             }
+        }
+        if (tradeModal != null && tradeModal.isOpen()) {
+            tradeModal.refreshFromHost();
         }
     }
 
@@ -926,36 +1311,56 @@ public class ShopRootWidget extends WidgetGroup {
     private void updateHeaderButtons() {
         boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
 
-        personalAccountBtn.setButtonTexture(new GuiTextureGroup(
-                new ColorRectTexture(!isTeam ? 0x78223046 : 0x3010131A),
-                new ColorBorderTexture(1, !isTeam ? 0xCCFFD54F : 0x44525B6D),
+        personalAccountBtn.setButtonTexture(ShopUiDraw.roundIconButton(
+                !isTeam ? ShopUiDraw.scaleOpacity(0x8824334A) : ShopUiDraw.cardDimBg(),
+                !isTeam ? 0xCCFFD54F : 0x48525F74,
+                ShopUiDraw.rBtnSm(),
                 ICON_PERSONAL
         ));
         personalAccountBtn.setHoverTooltips(buildPersonalAccountTooltip());
 
-        int teamBg = isTeam ? 0x7814383D : (hasTeam ? 0x3810161C : 0x220A0C10);
-        int teamBorder = isTeam ? 0xCC55FFFF : (hasTeam ? 0x55526470 : 0x33404854);
-        teamAccountBtn.setButtonTexture(new GuiTextureGroup(
-                new ColorRectTexture(teamBg),
-                new ColorBorderTexture(1, teamBorder),
+        int teamBg = isTeam ? ShopUiDraw.catSelectedBg() : (hasTeam ? ShopUiDraw.cardReadyBg() : ShopUiDraw.cardDimBg());
+        int teamBorder = isTeam ? ShopUiDraw.accentWithAlpha(0xCC) : (hasTeam ? 0x58546878 : 0x36404A58);
+        teamAccountBtn.setButtonTexture(ShopUiDraw.roundIconButton(
+                teamBg,
+                teamBorder,
+                ShopUiDraw.rBtnSm(),
                 ICON_TEAM
         ));
         teamAccountBtn.setHoverTooltips(buildTeamAccountTooltip());
 
         balanceClickBtn.setHoverTooltips(buildBalanceBoxTooltip());
 
-        sortModeBtn.setButtonTexture(new GuiTextureGroup(
-                new ColorRectTexture(COL_BTN_BG),
-                new ColorBorderTexture(1, COL_BTN_BORDER),
+        if (themeBtn != null) {
+            themeBtn.setButtonTexture(ShopUiDraw.roundPanel(
+                    ShopUiDraw.btnBg(),
+                    ShopUiDraw.btnBorder(),
+                    ShopUiDraw.rBtn()
+            ));
+            themeBtn.setHoverTooltips(List.of(
+                    Component.translatable("nekoshop.ui.theme_btn_title",
+                            ThemeModalWidget.getPresetLabel(NekoShopConfig.getClientThemePreset()))
+                            .withStyle(ChatFormatting.AQUA),
+                    Component.translatable("nekoshop.ui.theme_btn_tip").withStyle(ChatFormatting.GRAY)
+            ));
+        }
+
+        sortModeBtn.setButtonTexture(ShopUiDraw.roundIconButton(
+                ShopUiDraw.btnBg(),
+                ShopUiDraw.btnBorder(),
+                ShopUiDraw.rBtn(),
                 sortMode == SortMode.SMART ? ICON_SORT_SMART : ICON_SORT_NAME
         ));
         sortModeBtn.setHoverTooltips(buildSortButtonTooltip());
 
-        viewModeBtn.setButtonTexture(new GuiTextureGroup(
-                new ColorRectTexture(COL_BTN_BG),
-                new ColorBorderTexture(1, COL_BTN_BORDER),
-                displayMode == DisplayMode.LIST ? ICON_VIEW_LIST : ICON_VIEW_CARD
-        ));
+        viewModeBtn.setButtonTexture(displayMode == DisplayMode.SHOWCASE
+                ? ShopUiDraw.roundPanel(ShopUiDraw.btnBg(), ShopUiDraw.btnBorder(), ShopUiDraw.rBtn())
+                : ShopUiDraw.roundIconButton(
+                        ShopUiDraw.btnBg(),
+                        ShopUiDraw.btnBorder(),
+                        ShopUiDraw.rBtn(),
+                        displayMode == DisplayMode.LIST ? ICON_VIEW_LIST : ICON_VIEW_CARD
+                ));
         viewModeBtn.setHoverTooltips(buildViewButtonTooltip());
     }
 
@@ -964,7 +1369,7 @@ public class ShopRootWidget extends WidgetGroup {
         int savedScrollY = preserveScroll ? categoryListWidget.getScrollYOffset() : 0;
         categoryListWidget.setScrollYOffset(0);
         categoryListWidget.clearAllWidgets();
-        int rowW = 75;
+        int rowW = 74;
         int rowH = 16;
         int y = 1;
 
@@ -1059,34 +1464,51 @@ public class ShopRootWidget extends WidgetGroup {
         if (offers.isEmpty()) {
             LabelWidget empty = new LabelWidget(10, 14, Component.translatable("nekoshop.ui.no_offers"));
             empty.setClientSideWidget();
-            empty.setTextColor(COL_TEXT_DIM);
+            empty.setTextColor(ShopUiDraw.COL_TEXT_DIM);
             offerListWidget.addWidget(empty);
             offerListWidget.computeMax();
             lastRenderedOfferListHash = computeOfferListVisualHash();
             return;
         }
 
-        boolean card = (displayMode == DisplayMode.CARD);
-        if (card) {
-            int cols = 6;
-            int cardW = 39;
-            int cardH = 32;
-            int gap = 2;
-            for (int i = 0; i < offers.size(); i++) {
-                ShopOffer offer = offers.get(i);
-                int col = i % cols;
-                int row = i / cols;
-                int x = 1 + col * (cardW + gap);
-                int y = 1 + row * (cardH + gap);
-                offerListWidget.addWidget(createOfferWidget(offer, x, y, cardW, cardH, true));
+        switch (displayMode) {
+            case SHOWCASE -> {
+                int gap = 4;
+                int availW = offerListW - 6;
+                int cols = Math.max(3, (availW + gap) / (66 + gap));
+                int cardW = (availW - gap * (cols - 1)) / cols;
+                int cardH = 72;
+                for (int i = 0; i < offers.size(); i++) {
+                    ShopOffer offer = offers.get(i);
+                    int col = i % cols;
+                    int row = i / cols;
+                    int x = 1 + col * (cardW + gap);
+                    int y = 2 + row * (cardH + gap);
+                    offerListWidget.addWidget(createOfferWidget(offer, x, y, cardW, cardH, DisplayMode.SHOWCASE));
+                }
             }
-        } else {
-            int rowW = 245;
-            int rowH = 19;
-            int y = 1;
-            for (ShopOffer offer : offers) {
-                offerListWidget.addWidget(createOfferWidget(offer, 1, y, rowW, rowH, false));
-                y += rowH + 1;
+            case CARD -> {
+                int cardW = 39;
+                int cardH = 32;
+                int gap = 2;
+                int cols = Math.max(6, (offerListW - 6) / (cardW + gap));
+                for (int i = 0; i < offers.size(); i++) {
+                    ShopOffer offer = offers.get(i);
+                    int col = i % cols;
+                    int row = i / cols;
+                    int x = 1 + col * (cardW + gap);
+                    int y = 1 + row * (cardH + gap);
+                    offerListWidget.addWidget(createOfferWidget(offer, x, y, cardW, cardH, DisplayMode.CARD));
+                }
+            }
+            case LIST -> {
+                int rowW = offerListW - 8;
+                int rowH = 19;
+                int y = 1;
+                for (ShopOffer offer : offers) {
+                    offerListWidget.addWidget(createOfferWidget(offer, 1, y, rowW, rowH, DisplayMode.LIST));
+                    y += rowH + 2;
+                }
             }
         }
         restoreScrollY(offerListWidget, savedScrollY);
@@ -1106,7 +1528,7 @@ public class ShopRootWidget extends WidgetGroup {
     }
 
     @OnlyIn(Dist.CLIENT)
-    private OfferEntryWidget createOfferWidget(ShopOffer offer, int x, int y, int w, int h, boolean cardMode) {
+    private OfferEntryWidget createOfferWidget(ShopOffer offer, int x, int y, int w, int h, DisplayMode mode) {
         ShopService.OfferRuntimeState st = offerStates.get(offer.id());
         boolean fav = favorites.contains(offer.id());
         boolean blocked = isOfferHardBlocked(st);
@@ -1115,7 +1537,7 @@ public class ShopRootWidget extends WidgetGroup {
         String limitHint = buildLimitHint(st);
 
         String priceText = "";
-        int priceColor = COL_GOLD;
+        int priceColor = ShopUiDraw.COL_GOLD;
         ItemStack barterIcon = ItemStack.EMPTY;
 
         if (offer.currencyInput() > 0L) {
@@ -1124,7 +1546,7 @@ public class ShopRootWidget extends WidgetGroup {
             priceText = hasItemCost
                     ? cost + "+ " + NekoShopConfig.getCurrencySymbol()
                     : NekoShopConfig.formatCurrency(cost);
-            priceColor = hasItemCost ? 0xFFE0A8FF : COL_GOLD;
+            priceColor = hasItemCost ? 0xFFE0A8FF : ShopUiDraw.COL_GOLD;
         } else if (offer.currencyOutput() > 0L) {
             priceText = "+" + NekoShopConfig.formatCurrency(offer.currencyOutput());
             priceColor = 0xFF55FF55;
@@ -1132,16 +1554,16 @@ public class ShopRootWidget extends WidgetGroup {
             ItemRequirement req = offer.itemInputs().get(0);
             barterIcon = req.getDisplayStack();
             priceText = String.valueOf(req.count());
-            priceColor = COL_AQUA;
+            priceColor = ShopUiDraw.accent();
         }
 
         OfferGroup group = offer.groupId() != null ? ShopDataManager.get().getGroup(offer.groupId()) : null;
         ResourceLocation effectiveGroupId = group != null ? group.id() : null;
-        int groupColor = group != null ? group.highlightColor() : COL_AQUA;
+        int groupColor = group != null ? group.highlightColor() : ShopUiDraw.accent();
 
         return new OfferEntryWidget(
                 offer.id(),
-                x, y, w, h, cardMode,
+                x, y, w, h, mode,
                 offer.getPrimaryIconStack(),
                 itemCount,
                 offer.getResolvedTitleComponent(),
@@ -1155,15 +1577,14 @@ public class ShopRootWidget extends WidgetGroup {
                 effectiveGroupId,
                 groupColor,
                 () -> effectiveGroupId != null && effectiveGroupId.equals(hoveredGroupId),
-                () -> buildCooldownOverlayText(offerStates.get(offer.id()), cardMode),
+                () -> buildCooldownOverlayText(offerStates.get(offer.id()), mode),
                 () -> sendToggleFavorite(offer.id()),
-                bulk -> {
-                    ShopService.OfferRuntimeState latest = offerStates.get(offer.id());
-                    int qty = 1;
-                    if (bulk && offer.rules().allowBulk()) {
-                        qty = Math.min(16, computeMaxAffordable(offer, latest));
+                quickTrade -> {
+                    if (quickTrade) {
+                        sendExecuteOffer(offer.id(), 1);
+                    } else {
+                        openTradeModal(offer.id());
                     }
-                    sendExecuteOffer(offer.id(), Math.max(1, qty));
                 },
                 () -> buildOfferTooltip(offer, offerStates.get(offer.id()), favorites.contains(offer.id()))
         );
@@ -1183,19 +1604,20 @@ public class ShopRootWidget extends WidgetGroup {
         smartWithdrawField.setActive(withdrawModalOpen);
 
         // ===== 1. DRAGGABLE TITLE BAR (y=0..20) =====
-        LabelWidget titleLbl = new LabelWidget(8, 7, Component.translatable("nekoshop.ui.modal_title"));
+        LabelWidget titleLbl = new LabelWidget(10, 7, Component.translatable("nekoshop.ui.modal_title"));
         titleLbl.setClientSideWidget();
-        titleLbl.setTextColor(COL_AQUA);
+        titleLbl.setTextColor(ShopUiDraw.accent());
         withdrawModalContent.addWidget(titleLbl);
 
         ButtonWidget closeBtn = new ButtonWidget(236, 4, 14, 14,
-                makeFlatBtnTex("x", 0x7826161A, 0xAAFF6B6B, 0xFFFF9090),
+                ShopUiDraw.roundFlatButton("×", ShopUiDraw.scaleOpacity(0x882A161D), 0xBBFF6B6B, 0xFFFF9A9A, ShopUiDraw.rBtnSm()),
                 cd -> {
                     if (cd.isRemote) {
                         setWithdrawModalOpen(false);
                     }
                 });
         closeBtn.setClientSideWidget();
+        closeBtn.setHoverTexture(ShopUiDraw.roundHover(0x30FF8080, ShopUiDraw.rBtnSm()));
         withdrawModalContent.addWidget(closeBtn);
 
         // ===== 2. CLICKABLE ACCOUNT SELECTOR CARDS (y=25..55) =====
@@ -1203,27 +1625,28 @@ public class ShopRootWidget extends WidgetGroup {
         boolean personalActive = !isTeam;
         WidgetGroup personalCard = new WidgetGroup(8, 25, 117, 30);
         personalCard.setClientSideWidget();
-        personalCard.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(personalActive ? 0x80241D0F : 0x4810141C),
-                new ColorBorderTexture(1, personalActive ? 0xCCFFD54F : COL_PANEL_BORDER)
+        personalCard.setBackground(ShopUiDraw.roundPanel(
+                personalActive ? ShopUiDraw.scaleOpacity(0x6C261F10) : ShopUiDraw.cardReadyBg(),
+                personalActive ? 0xCCFFD54F : ShopUiDraw.panelBorder(),
+                ShopUiDraw.rCard()
         ));
         if (personalActive) {
-            ImageWidget accent = new ImageWidget(1, 1, 2, 28, new ColorRectTexture(COL_GOLD));
+            ImageWidget accent = new ImageWidget(3, 4, 2, 22, ShopUiDraw.roundFill(ShopUiDraw.COL_GOLD, ShopUiDraw.scaleRadius(1.0F)));
             accent.setClientSideWidget();
             personalCard.addWidget(accent);
         }
-        ImageWidget pIcon = new ImageWidget(6, 4, 10, 10, ICON_PERSONAL);
+        ImageWidget pIcon = new ImageWidget(7, 4, 10, 10, ICON_PERSONAL);
         pIcon.setClientSideWidget();
         personalCard.addWidget(pIcon);
 
-        LabelWidget pTitle = new LabelWidget(19, 5, Component.translatable("nekoshop.ui.modal_personal_card"));
+        LabelWidget pTitle = new LabelWidget(20, 5, Component.translatable("nekoshop.ui.modal_personal_card"));
         pTitle.setClientSideWidget();
-        pTitle.setTextColor(personalActive ? COL_GOLD : COL_TEXT_DIM);
+        pTitle.setTextColor(personalActive ? ShopUiDraw.COL_GOLD : ShopUiDraw.COL_TEXT_DIM);
         personalCard.addWidget(pTitle);
 
-        LabelWidget pBal = new LabelWidget(6, 17, NekoShopConfig.formatCurrency(personalBalance));
+        LabelWidget pBal = new LabelWidget(7, 17, NekoShopConfig.formatCurrency(personalBalance));
         pBal.setClientSideWidget();
-        pBal.setTextColor(personalActive ? COL_TEXT_MAIN : COL_TEXT_DIM);
+        pBal.setTextColor(personalActive ? ShopUiDraw.COL_TEXT_MAIN : ShopUiDraw.COL_TEXT_DIM);
         personalCard.addWidget(pBal);
 
         ButtonWidget pClick = new ButtonWidget(0, 0, 117, 30, IGuiTexture.EMPTY, cd -> {
@@ -1233,7 +1656,7 @@ public class ShopRootWidget extends WidgetGroup {
             }
         });
         pClick.setClientSideWidget();
-        pClick.setHoverTexture(new ColorRectTexture(0x1EFFFFFF));
+        pClick.setHoverTexture(ShopUiDraw.roundHover(0x1EFFFFFF, ShopUiDraw.rCard()));
         pClick.setHoverTooltips(List.of(
                 Component.translatable("nekoshop.ui.modal_personal_card").withStyle(ChatFormatting.GOLD),
                 Component.translatable(personalActive
@@ -1248,33 +1671,34 @@ public class ShopRootWidget extends WidgetGroup {
         boolean teamActive = isTeam;
         WidgetGroup teamCard = new WidgetGroup(131, 25, 117, 30);
         teamCard.setClientSideWidget();
-        teamCard.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(teamActive ? 0x8010252E : (hasTeam ? 0x4810141C : 0x30090B10)),
-                new ColorBorderTexture(1, teamActive ? 0xCC55FFFF : (hasTeam ? COL_PANEL_BORDER : 0x26FFFFFF))
+        teamCard.setBackground(ShopUiDraw.roundPanel(
+                teamActive ? ShopUiDraw.catSelectedBg() : (hasTeam ? ShopUiDraw.cardReadyBg() : ShopUiDraw.cardDimBg()),
+                teamActive ? ShopUiDraw.accentWithAlpha(0xCC) : (hasTeam ? ShopUiDraw.panelBorder() : 0x26D6E2F5),
+                ShopUiDraw.rCard()
         ));
         if (teamActive) {
-            ImageWidget accent = new ImageWidget(1, 1, 2, 28, new ColorRectTexture(COL_AQUA));
+            ImageWidget accent = new ImageWidget(3, 4, 2, 22, ShopUiDraw.roundFill(ShopUiDraw.accent(), ShopUiDraw.scaleRadius(1.0F)));
             accent.setClientSideWidget();
             teamCard.addWidget(accent);
         }
-        ImageWidget tIcon = new ImageWidget(6, 4, 10, 10, ICON_TEAM);
+        ImageWidget tIcon = new ImageWidget(7, 4, 10, 10, ICON_TEAM);
         tIcon.setClientSideWidget();
         teamCard.addWidget(tIcon);
 
         String teamTitleStr = hasTeam && !teamName.isBlank()
                 ? truncate(teamName, 12)
                 : Component.translatable("nekoshop.ui.modal_team_card").getString();
-        LabelWidget tTitle = new LabelWidget(19, 5, teamTitleStr);
+        LabelWidget tTitle = new LabelWidget(20, 5, teamTitleStr);
         tTitle.setClientSideWidget();
-        tTitle.setTextColor(teamActive ? COL_AQUA : COL_TEXT_DIM);
+        tTitle.setTextColor(teamActive ? ShopUiDraw.accent() : ShopUiDraw.COL_TEXT_DIM);
         teamCard.addWidget(tTitle);
 
         String tBalStr = hasTeam
                 ? NekoShopConfig.formatCurrency(teamBalance)
                 : Component.translatable(teamFeatureEnabled ? "nekoshop.ui.modal_no_team" : "nekoshop.ui.modal_team_off").getString();
-        LabelWidget tBal = new LabelWidget(6, 17, tBalStr);
+        LabelWidget tBal = new LabelWidget(7, 17, tBalStr);
         tBal.setClientSideWidget();
-        tBal.setTextColor(teamActive ? COL_AQUA : (hasTeam ? COL_TEXT_DIM : 0xFF757D8C));
+        tBal.setTextColor(teamActive ? ShopUiDraw.accent() : (hasTeam ? ShopUiDraw.COL_TEXT_DIM : 0xFF757D8C));
         teamCard.addWidget(tBal);
 
         ButtonWidget tClick = new ButtonWidget(0, 0, 117, 30, IGuiTexture.EMPTY, cd -> {
@@ -1295,7 +1719,7 @@ public class ShopRootWidget extends WidgetGroup {
         });
         tClick.setClientSideWidget();
         if (hasTeam) {
-            tClick.setHoverTexture(new ColorRectTexture(0x1E55FFFF));
+            tClick.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.accentWithAlpha(0x1E), ShopUiDraw.rCard()));
         }
         List<Component> teamTips = new ArrayList<>();
         teamTips.add(hasTeam
@@ -1322,18 +1746,19 @@ public class ShopRootWidget extends WidgetGroup {
                         .withStyle(isTeam ? ChatFormatting.AQUA : ChatFormatting.GOLD));
         LabelWidget coinSecLbl = new LabelWidget(8, 63, secTitle);
         coinSecLbl.setClientSideWidget();
-        coinSecLbl.setTextColor(COL_TEXT_MAIN);
+        coinSecLbl.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
         withdrawModalContent.addWidget(coinSecLbl);
 
         ButtonWidget depAllBtn = new ButtonWidget(184, 60, 64, 14,
-                makeFlatBtnTex(Component.translatable("nekoshop.ui.deposit_all").getString(),
-                        0x78142B22, 0xAA55FF55, 0xFF90FFAE),
+                ShopUiDraw.roundFlatButton(Component.translatable("nekoshop.ui.deposit_all").getString(),
+                        ShopUiDraw.scaleOpacity(0x78142E24), 0xB855FF55, 0xFF96FFB4, ShopUiDraw.rBtn()),
                 cd -> {
                     if (cd.isRemote) {
                         sendDepositAll();
                     }
                 });
         depAllBtn.setClientSideWidget();
+        depAllBtn.setHoverTexture(ShopUiDraw.roundHover(0x2255FF55, ShopUiDraw.rBtn()));
         depAllBtn.setHoverTooltips(List.of(
                 Component.translatable("nekoshop.ui.deposit_all").withStyle(ChatFormatting.GREEN),
                 Component.translatable(isTeam
@@ -1346,18 +1771,18 @@ public class ShopRootWidget extends WidgetGroup {
         List<PhysicalCoinEntry> coins = ShopDataManager.get().getPhysicalCoins();
         DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(8, 77, 240, 52);
         coinGrid.setClientSideWidget();
-        coinGrid.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(0x6607090E),
-                new ColorBorderTexture(1, COL_PANEL_BORDER)
-        ));
-        coinGrid.setYScrollBarWidth(3);
-        coinGrid.setYBarStyle(new ColorRectTexture(COL_SCROLL_TRACK), new ColorRectTexture(COL_SCROLL_THUMB));
+        coinGrid.setBackground(ShopUiDraw.roundPanel(ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rCard()));
+        coinGrid.setYScrollBarWidth(4);
+        coinGrid.setYBarStyle(
+                ShopUiDraw.roundFill(ShopUiDraw.scrollTrack(), ShopUiDraw.rScroll()),
+                ShopUiDraw.roundFill(ShopUiDraw.scrollThumb(), ShopUiDraw.rScroll())
+        );
         withdrawModalContent.addWidget(coinGrid);
 
         if (coins.isEmpty()) {
             LabelWidget none = new LabelWidget(8, 20, Component.translatable("nekoshop.ui.no_physical_coins"));
             none.setClientSideWidget();
-            none.setTextColor(COL_TEXT_DIM);
+            none.setTextColor(ShopUiDraw.COL_TEXT_DIM);
             coinGrid.addWidget(none);
         } else {
             int cols = 4;
@@ -1375,9 +1800,10 @@ public class ShopRootWidget extends WidgetGroup {
                 boolean disabled = withdrawBlocked || !coin.allowWithdraw();
                 WidgetGroup card = new WidgetGroup(cx, cy, cw, ch);
                 card.setClientSideWidget();
-                card.setBackground(new GuiTextureGroup(
-                        new ColorRectTexture(disabled ? 0x44101218 : 0x6C151B26),
-                        new ColorBorderTexture(1, disabled ? 0x55FF5555 : COL_BTN_BORDER)
+                card.setBackground(ShopUiDraw.roundPanel(
+                        disabled ? ShopUiDraw.cardDimBg() : ShopUiDraw.btnBg(),
+                        disabled ? 0x58FF5555 : ShopUiDraw.btnBorder(),
+                        ShopUiDraw.rBtn()
                 ));
 
                 ImageWidget icon = new ImageWidget(3, 3, 16, 16, new ItemStackTexture(stack));
@@ -1386,7 +1812,7 @@ public class ShopRootWidget extends WidgetGroup {
 
                 LabelWidget valLbl = new LabelWidget(21, 7, String.valueOf(coin.value()));
                 valLbl.setClientSideWidget();
-                valLbl.setTextColor(disabled ? COL_TEXT_DIM : COL_GOLD);
+                valLbl.setTextColor(disabled ? ShopUiDraw.COL_TEXT_DIM : ShopUiDraw.COL_GOLD);
                 card.addWidget(valLbl);
 
                 ButtonWidget click = new ButtonWidget(0, 0, cw, ch, IGuiTexture.EMPTY, cd -> {
@@ -1396,7 +1822,7 @@ public class ShopRootWidget extends WidgetGroup {
                     }
                 });
                 click.setClientSideWidget();
-                click.setHoverTexture(new ColorRectTexture(0x2855FFFF));
+                click.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.accentWithAlpha(0x28), ShopUiDraw.rBtn()));
                 List<Component> tips = new ArrayList<>();
                 tips.add(stack.getHoverName().copy().withStyle(ChatFormatting.AQUA));
                 tips.add(Component.translatable("nekoshop.ui.coin_unit_value", NekoShopConfig.formatCurrency(coin.value()))
@@ -1417,28 +1843,31 @@ public class ShopRootWidget extends WidgetGroup {
         // Smart Withdraw Row (y=132..146)
         LabelWidget amtLbl = new LabelWidget(8, 135, Component.translatable("nekoshop.ui.withdraw_amount_label"));
         amtLbl.setClientSideWidget();
-        amtLbl.setTextColor(COL_TEXT_DIM);
+        amtLbl.setTextColor(ShopUiDraw.COL_TEXT_DIM);
         withdrawModalContent.addWidget(amtLbl);
 
         WidgetGroup smartFieldBg = new WidgetGroup(54, 132, 116, 14);
         smartFieldBg.setClientSideWidget();
-        smartFieldBg.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(COL_INPUT_BG),
-                new ColorBorderTexture(1, COL_BTN_BORDER)
+        smartFieldBg.setBackground(ShopUiDraw.roundPanel(
+                ShopUiDraw.inputBg(), ShopUiDraw.inputBorder(), ShopUiDraw.rBtn()
         ));
         withdrawModalContent.addWidget(smartFieldBg);
 
         ButtonWidget smartBtn = new ButtonWidget(174, 132, 74, 14,
-                makeFlatBtnTex(Component.translatable("nekoshop.ui.smart_withdraw").getString(),
-                        withdrawBlocked ? 0x5516181F : 0x782C2414,
-                        withdrawBlocked ? COL_PANEL_BORDER : 0xAAFFD54F,
-                        withdrawBlocked ? COL_TEXT_DIM : COL_GOLD),
+                ShopUiDraw.roundFlatButton(Component.translatable("nekoshop.ui.smart_withdraw").getString(),
+                        withdrawBlocked ? ShopUiDraw.cardDimBg() : ShopUiDraw.scaleOpacity(0x78302614),
+                        withdrawBlocked ? ShopUiDraw.panelBorder() : 0xB8FFD54F,
+                        withdrawBlocked ? ShopUiDraw.COL_TEXT_DIM : ShopUiDraw.COL_GOLD,
+                        ShopUiDraw.rBtn()),
                 cd -> {
                     if (cd.isRemote) {
                         sendWithdrawSmart(smartWithdrawAmount);
                     }
                 });
         smartBtn.setClientSideWidget();
+        if (!withdrawBlocked) {
+            smartBtn.setHoverTexture(ShopUiDraw.roundHover(0x22FFD54F, ShopUiDraw.rBtn()));
+        }
         smartBtn.setHoverTooltips(List.of(
                 Component.translatable("nekoshop.ui.smart_withdraw").withStyle(ChatFormatting.GOLD),
                 Component.translatable(withdrawBlocked
@@ -1449,56 +1878,60 @@ public class ShopRootWidget extends WidgetGroup {
         withdrawModalContent.addWidget(smartBtn);
 
         // ===== 4. SECTION 2: ACCOUNT TRANSFER (y=152..184) =====
-        ImageWidget secDivider = new ImageWidget(8, 152, 240, 1, new ColorRectTexture(0x28FFFFFF));
+        ImageWidget secDivider = new ImageWidget(8, 152, 240, 1, ShopUiDraw.roundFill(ShopUiDraw.COL_DIVIDER, 0.5F));
         secDivider.setClientSideWidget();
         withdrawModalContent.addWidget(secDivider);
 
         LabelWidget trSecLbl = new LabelWidget(8, 156, Component.translatable("nekoshop.ui.transfer_section_title"));
         trSecLbl.setClientSideWidget();
-        trSecLbl.setTextColor(COL_TEXT_MAIN);
+        trSecLbl.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
         withdrawModalContent.addWidget(trSecLbl);
 
         if (showTransfer) {
             if (!canTeamWithdraw) {
                 LabelWidget restrictLbl = new LabelWidget(118, 156, Component.translatable("nekoshop.ui.team_withdraw_restricted_short"));
                 restrictLbl.setClientSideWidget();
-                restrictLbl.setTextColor(COL_RED);
+                restrictLbl.setTextColor(ShopUiDraw.COL_RED);
                 withdrawModalContent.addWidget(restrictLbl);
             }
 
             WidgetGroup trFieldBg = new WidgetGroup(8, 169, 76, 14);
             trFieldBg.setClientSideWidget();
-            trFieldBg.setBackground(new GuiTextureGroup(
-                    new ColorRectTexture(COL_INPUT_BG),
-                    new ColorBorderTexture(1, COL_BTN_BORDER)
+            trFieldBg.setBackground(ShopUiDraw.roundPanel(
+                    ShopUiDraw.inputBg(), ShopUiDraw.inputBorder(), ShopUiDraw.rBtn()
             ));
             withdrawModalContent.addWidget(trFieldBg);
 
             ButtonWidget toTeamBtn = new ButtonWidget(88, 169, 78, 14,
-                    makeFlatBtnTex(Component.translatable("nekoshop.ui.to_team").getString(),
-                            0x78142A32, 0xAA55FFFF, COL_TEXT_MAIN),
+                    ShopUiDraw.roundFlatButton(Component.translatable("nekoshop.ui.to_team").getString(),
+                            ShopUiDraw.catSelectedBg(), ShopUiDraw.accentWithAlpha(0xB8), ShopUiDraw.COL_TEXT_MAIN, ShopUiDraw.rBtn()),
                     cd -> {
                         if (cd.isRemote) {
                             sendTransfer(true, transferAmount);
                         }
                     });
             toTeamBtn.setClientSideWidget();
+            toTeamBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.accentWithAlpha(0x22), ShopUiDraw.rBtn()));
             toTeamBtn.setHoverTooltips(List.of(
                     Component.translatable("nekoshop.ui.to_team_tip").withStyle(ChatFormatting.AQUA)
             ));
             withdrawModalContent.addWidget(toTeamBtn);
 
             ButtonWidget toPersonalBtn = new ButtonWidget(170, 169, 78, 14,
-                    makeFlatBtnTex(Component.translatable("nekoshop.ui.to_personal").getString(),
-                            canTeamWithdraw ? 0x781B253A : 0x5516181F,
-                            canTeamWithdraw ? 0xAA6EA8FF : COL_PANEL_BORDER,
-                            canTeamWithdraw ? COL_TEXT_MAIN : COL_TEXT_DIM),
+                    ShopUiDraw.roundFlatButton(Component.translatable("nekoshop.ui.to_personal").getString(),
+                            canTeamWithdraw ? ShopUiDraw.scaleOpacity(0x781C2740) : ShopUiDraw.cardDimBg(),
+                            canTeamWithdraw ? 0xB86EA8FF : ShopUiDraw.panelBorder(),
+                            canTeamWithdraw ? ShopUiDraw.COL_TEXT_MAIN : ShopUiDraw.COL_TEXT_DIM,
+                            ShopUiDraw.rBtn()),
                     cd -> {
                         if (cd.isRemote) {
                             sendTransfer(false, transferAmount);
                         }
                     });
             toPersonalBtn.setClientSideWidget();
+            if (canTeamWithdraw) {
+                toPersonalBtn.setHoverTexture(ShopUiDraw.roundHover(0x226EA8FF, ShopUiDraw.rBtn()));
+            }
             toPersonalBtn.setHoverTooltips(List.of(
                     Component.translatable(canTeamWithdraw
                                     ? "nekoshop.ui.to_personal_tip"
@@ -1511,7 +1944,7 @@ public class ShopRootWidget extends WidgetGroup {
                     teamFeatureEnabled ? "nekoshop.ui.join_ftb_team_hint" : "nekoshop.msg.team_disabled"
             ));
             hint.setClientSideWidget();
-            hint.setTextColor(COL_TEXT_DIM);
+            hint.setTextColor(ShopUiDraw.COL_TEXT_DIM);
             withdrawModalContent.addWidget(hint);
         }
     }
@@ -1699,10 +2132,8 @@ public class ShopRootWidget extends WidgetGroup {
 
         // 5. Action hints
         lines.add(Component.empty());
-        lines.add(Component.translatable("nekoshop.tooltip.click_buy").withStyle(ChatFormatting.GRAY));
-        if (offer.rules().allowBulk()) {
-            lines.add(Component.translatable("nekoshop.tooltip.shift_click_bulk").withStyle(ChatFormatting.GRAY));
-        }
+        lines.add(Component.translatable("nekoshop.tooltip.click_open_trade").withStyle(ChatFormatting.GRAY));
+        lines.add(Component.translatable("nekoshop.tooltip.shift_click_quick").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("nekoshop.tooltip.ctrl_click_favorite").withStyle(ChatFormatting.GRAY));
         return lines;
     }
@@ -1790,9 +2221,13 @@ public class ShopRootWidget extends WidgetGroup {
 
     @OnlyIn(Dist.CLIENT)
     private List<Component> buildViewButtonTooltip() {
+        String key = switch (displayMode) {
+            case LIST -> "nekoshop.view.list_title";
+            case CARD -> "nekoshop.view.card_title";
+            case SHOWCASE -> "nekoshop.view.showcase_title";
+        };
         List<Component> lines = new ArrayList<>();
-        lines.add(Component.translatable(displayMode == DisplayMode.LIST ? "nekoshop.view.list_title" : "nekoshop.view.card_title")
-                .withStyle(ChatFormatting.AQUA));
+        lines.add(Component.translatable(key).withStyle(ChatFormatting.AQUA));
         lines.add(Component.translatable("nekoshop.ui.click_switch_mode").withStyle(ChatFormatting.GRAY));
         return lines;
     }
@@ -1841,12 +2276,7 @@ public class ShopRootWidget extends WidgetGroup {
             }
             if (!q.isEmpty()) {
                 OfferGroup grp = offer.groupId() != null ? dm.getGroup(offer.groupId()) : null;
-                boolean match = stripFormattingSafe(offer.getResolvedTitle()).toLowerCase(Locale.ROOT).contains(q)
-                        || stripFormattingSafe(offer.getLocalizedDescription()).toLowerCase(Locale.ROOT).contains(q)
-                        || offer.id().toString().toLowerCase(Locale.ROOT).contains(q)
-                        || (grp != null && (stripFormattingSafe(grp.getLocalizedName()).toLowerCase(Locale.ROOT).contains(q)
-                        || grp.id().toString().toLowerCase(Locale.ROOT).contains(q)));
-                if (!match) {
+                if (!matchesSearchQuery(offer, grp, q)) {
                     continue;
                 }
             }
@@ -1904,6 +2334,103 @@ public class ShopRootWidget extends WidgetGroup {
             result.addAll(bucket.offers());
         }
         return result;
+    }
+
+    private static boolean matchesSearchQuery(ShopOffer offer, @Nullable OfferGroup grp, String rawQuery) {
+        String[] tokens = rawQuery.trim().split("\\s+");
+        for (String token : tokens) {
+            if (token.isEmpty()) {
+                continue;
+            }
+            if (token.startsWith("@")) {
+                String modTerm = token.substring(1);
+                if (!modTerm.isEmpty() && !matchesModTerm(offer, modTerm)) {
+                    return false;
+                }
+            } else if (token.startsWith("#")) {
+                String tagTerm = token.substring(1);
+                if (!tagTerm.isEmpty() && !matchesTagTerm(offer, tagTerm)) {
+                    return false;
+                }
+            } else if (!matchesTextTerm(offer, grp, token)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean matchesModTerm(ShopOffer offer, String modTerm) {
+        if (matchesNamespaceOrModName(offer.id().getNamespace(), modTerm)) {
+            return true;
+        }
+        for (ShopOffer.ItemReward rew : offer.itemOutputs()) {
+            if (matchesNamespaceOrModName(rew.itemId().getNamespace(), modTerm)) {
+                return true;
+            }
+        }
+        for (ItemRequirement req : offer.itemInputs()) {
+            for (ItemStack s : req.ingredient().getItems()) {
+                ResourceLocation key = ForgeRegistries.ITEMS.getKey(s.getItem());
+                if (key != null && matchesNamespaceOrModName(key.getNamespace(), modTerm)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesNamespaceOrModName(String namespace, String term) {
+        if (namespace.toLowerCase(Locale.ROOT).contains(term)) {
+            return true;
+        }
+        return ModList.get().getModContainerById(namespace)
+                .map(c -> c.getModInfo().getDisplayName().toLowerCase(Locale.ROOT).contains(term))
+                .orElse(false);
+    }
+
+    private static boolean matchesTagTerm(ShopOffer offer, String tagTerm) {
+        for (ShopOffer.ItemReward rew : offer.itemOutputs()) {
+            ItemStack stack = rew.getDisplayStack();
+            if (stack.getTags().anyMatch(t -> t.location().toString().toLowerCase(Locale.ROOT).contains(tagTerm))) {
+                return true;
+            }
+        }
+        for (ItemRequirement req : offer.itemInputs()) {
+            String reqName = stripFormattingSafe(req.getDisplayName().getString()).toLowerCase(Locale.ROOT);
+            if (reqName.startsWith("#") && reqName.substring(1).contains(tagTerm)) {
+                return true;
+            }
+            for (ItemStack s : req.ingredient().getItems()) {
+                if (s.getTags().anyMatch(t -> t.location().toString().toLowerCase(Locale.ROOT).contains(tagTerm))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesTextTerm(ShopOffer offer, @Nullable OfferGroup grp, String term) {
+        if (stripFormattingSafe(offer.getResolvedTitle()).toLowerCase(Locale.ROOT).contains(term)
+                || stripFormattingSafe(offer.getLocalizedDescription()).toLowerCase(Locale.ROOT).contains(term)
+                || offer.id().toString().toLowerCase(Locale.ROOT).contains(term)) {
+            return true;
+        }
+        if (grp != null && (stripFormattingSafe(grp.getLocalizedName()).toLowerCase(Locale.ROOT).contains(term)
+                || grp.id().toString().toLowerCase(Locale.ROOT).contains(term))) {
+            return true;
+        }
+        for (ShopOffer.ItemReward rew : offer.itemOutputs()) {
+            if (rew.itemId().toString().toLowerCase(Locale.ROOT).contains(term)
+                    || stripFormattingSafe(rew.getDisplayStack().getHoverName().getString()).toLowerCase(Locale.ROOT).contains(term)) {
+                return true;
+            }
+        }
+        for (ItemRequirement req : offer.itemInputs()) {
+            if (stripFormattingSafe(req.getDisplayName().getString()).toLowerCase(Locale.ROOT).contains(term)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private int computeBucketSmartTier(OfferBucket bucket) {
@@ -2001,14 +2528,15 @@ public class ShopRootWidget extends WidgetGroup {
         return 1;
     }
 
-    private String buildCooldownOverlayText(@Nullable ShopService.OfferRuntimeState st, boolean cardMode) {
+    private String buildCooldownOverlayText(@Nullable ShopService.OfferRuntimeState st, DisplayMode mode) {
         if (st == null || !st.unlocked()) {
             return "";
         }
+        boolean compact = mode == DisplayMode.CARD;
         long cd = st.effectiveCooldownRemainingSec();
         if (cd > 0L) {
             String dur = formatDuration(cd);
-            return cardMode ? dur : Component.translatable("nekoshop.ui.reset_overlay", dur).getString();
+            return compact ? dur : Component.translatable("nekoshop.ui.reset_overlay", dur).getString();
         }
         if (st.isSoldOut()) {
             long resetSec = -1L;
@@ -2020,7 +2548,7 @@ public class ShopRootWidget extends WidgetGroup {
             }
             if (resetSec >= 0L) {
                 String dur = formatDuration(resetSec);
-                return cardMode ? dur : Component.translatable("nekoshop.ui.reset_overlay", dur).getString();
+                return compact ? dur : Component.translatable("nekoshop.ui.reset_overlay", dur).getString();
             }
         }
         return "";
@@ -2055,39 +2583,13 @@ public class ShopRootWidget extends WidgetGroup {
         return (activeAccount == AccountType.TEAM && hasTeam) ? teamBalance : personalBalance;
     }
 
-    private static IGuiTexture makeFlatBtnTex(String label, int bgColor, int borderColor, int textColor) {
-        return new GuiTextureGroup(
-                new ColorRectTexture(bgColor),
-                new ColorBorderTexture(1, borderColor),
-                new TextTexture(label, textColor).setDropShadow(true)
-        );
-    }
-
     private static String truncate(String s, int maxChars) {
         if (s == null) return "";
         return s.length() <= maxChars ? s : s.substring(0, Math.max(1, maxChars - 2)) + "..";
     }
 
     private static String formatDuration(long totalSeconds) {
-        if (totalSeconds < 60) {
-            return totalSeconds + "s";
-        }
-        long hours = totalSeconds / 3600;
-        long mins = (totalSeconds % 3600) / 60;
-        long secs = totalSeconds % 60;
-        if (hours >= 24) {
-            long days = hours / 24;
-            long remH = hours % 24;
-            return remH == 0 ? days + "d" : days + "d " + remH + "h";
-        }
-        if (hours > 0) {
-            return mins == 0 && secs == 0
-                    ? hours + "h"
-                    : String.format(Locale.ROOT, "%dh %02dm", hours, mins);
-        }
-        return secs == 0
-                ? mins + "m"
-                : String.format(Locale.ROOT, "%dm %02ds", mins, secs);
+        return ShopUiDraw.formatDuration(totalSeconds);
     }
 
     /**
@@ -2112,12 +2614,18 @@ public class ShopRootWidget extends WidgetGroup {
         @Override
         @OnlyIn(Dist.CLIENT)
         public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
-            super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
             int x = getPositionX();
             int y = getPositionY();
             int w = getSizeWidth();
-            // Subtle title-bar separator below the draggable header
-            graphics.fill(x + 1, y + 20, x + w - 1, y + 21, dragging ? 0x6655FFFF : 0x2AFFFFFF);
+            int h = getSizeHeight();
+            // Subtle layered rounded drop shadow beneath the floating modal
+            float rModal = ShopUiDraw.rModal();
+            ShopUiDraw.drawRoundFill(graphics, x - 4, y - 1, w + 8, h + 8, rModal > 0 ? rModal + 3.0F : 0.0F, 0x22000000);
+            ShopUiDraw.drawRoundFill(graphics, x - 2, y, w + 4, h + 4, rModal > 0 ? rModal + 1.5F : 0.0F, 0x2C000000);
+            super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
+            ShopUiDraw.drawTopHighlight(graphics, x, y, w, rModal, 0x1AFFFFFF);
+            // Subtle title-bar separator inset cleanly inside the rounded panel
+            graphics.fill(x + 8, y + 20, x + w - 8, y + 21, dragging ? ShopUiDraw.accentWithAlpha(0x88) : ShopUiDraw.COL_DIVIDER);
         }
 
         @Override

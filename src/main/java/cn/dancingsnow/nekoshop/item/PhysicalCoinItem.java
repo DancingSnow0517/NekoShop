@@ -1,6 +1,6 @@
 package cn.dancingsnow.nekoshop.item;
 
-import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.economy.AccountType;

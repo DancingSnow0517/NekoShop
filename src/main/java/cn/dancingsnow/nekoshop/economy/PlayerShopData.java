@@ -1,6 +1,6 @@
 package cn.dancingsnow.nekoshop.economy;
 
-import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -109,6 +109,16 @@ public final class PlayerShopData {
 
     public LimitRecord getOrCreateLimitRecord(String key) {
         return limits.computeIfAbsent(key, k -> new LimitRecord());
+    }
+
+    public boolean clearLimitRecord(String key) {
+        return key != null && limits.remove(key) != null;
+    }
+
+    public int clearAllLimitRecords() {
+        int count = limits.size();
+        limits.clear();
+        return count;
     }
 
     public void copyFrom(PlayerShopData other) {

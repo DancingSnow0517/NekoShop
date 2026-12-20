@@ -1,7 +1,6 @@
 package cn.dancingsnow.nekoshop.data;
 
-import cn.dancingsnow.nekoshop.compat.JeiBridge;
-import cn.dancingsnow.nekoshop.compat.KubeJSBridge;
+import cn.dancingsnow.nekoshop.integration.ModIntegrations;
 import cn.dancingsnow.nekoshop.item.PhysicalCoinItem;
 import cn.dancingsnow.nekoshop.network.ClientboundSyncShopDataPacket;
 import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
@@ -96,7 +95,7 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
         Map<ResourceLocation, OfferGroup> mutableGroups = new LinkedHashMap<>(snapshot.groups());
         Map<ResourceLocation, ShopOffer> mutableOffers = new LinkedHashMap<>(snapshot.offers());
 
-        KubeJSBridge.fireShopReload(mutableCoins, mutableCategories, mutableGroups, mutableOffers);
+        ModIntegrations.fireShopReload(mutableCoins, mutableCategories, mutableGroups, mutableOffers);
         applySnapshot(mutableCoins, mutableCategories.values(), mutableGroups.values(), mutableOffers.values());
     }
 
@@ -121,7 +120,7 @@ public final class ShopDataManager extends SimplePreparableReloadListener<ShopDa
                                 List<OfferGroup> syncedGroups,
                                 List<ShopOffer> syncedOffers) {
         applySnapshot(syncedDatapackCoins, syncedCategories, syncedGroups, syncedOffers);
-        JeiBridge.notifyClientShopDataSynced();
+        ModIntegrations.notifyClientShopDataSynced();
     }
 
     private void applySnapshot(Collection<PhysicalCoinEntry> datapackCoinList,

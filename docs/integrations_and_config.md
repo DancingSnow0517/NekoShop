@@ -53,7 +53,7 @@ When **JEI** (`15.2+`) is installed on the client:
 - **Recipe Lookup (`R`)**: Press `R` on any item to see all NekoShop **Buy**, **Barter**, and **Mixed** offers that grant it.
 - **Usage Lookup (`U`)**: Press `U` on any item (including items matching tag requirements like `#minecraft:logs`) to see all **Sell**, **Barter**, and **Mixed** offers that accept it.
 - **Catalysts**: Pressing `U` on the **NekoShop Terminal** or any **Physical Coin** (built-in or KubeJS `'nekoshop:coin'`) opens the full NekoShop recipe category.
-- **Live Hot-Reload Sync**: Running `/reload` or `/kubejs reload server_scripts` automatically refreshes JEI's NekoShop recipes via `JeiBridge` without restarting the client.
+- **Live Hot-Reload Sync**: Running `/reload` or `/kubejs reload server_scripts` automatically refreshes JEI's NekoShop recipes via `ModIntegrations` without restarting the client.
 - **Rich Rule Tooltips**: Displays trade type badges, currency cost/reward pills, shared offer group stripes, cooldowns, quotas, price scaling, and unlock hints on hover. Offers marked `hide_when_locked: true` are automatically omitted from JEI.
 
 ---

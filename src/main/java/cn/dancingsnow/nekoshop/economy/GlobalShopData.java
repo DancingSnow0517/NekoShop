@@ -45,6 +45,14 @@ public final class GlobalShopData extends SavedData {
         return globalLimits.computeIfAbsent(key, k -> new LimitRecord());
     }
 
+    public boolean clearLimitRecord(String key) {
+        if (key != null && globalLimits.remove(key) != null) {
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
     public void touch() {
         setDirty();
     }
