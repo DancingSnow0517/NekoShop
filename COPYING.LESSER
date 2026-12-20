@@ -163,3 +163,197 @@ whether future versions of the GNU Lesser General Public License shall
 apply, that proxy's public statement of acceptance of any version is
 permanent authorization for you to choose that version for the
 Library.
+
+====================================================================
+Additional Terms
+====================================================================
+
+────────────────────────────────────
+
+Article 1 - Nature of the Agreement
+
+1.1 This "Additional Attribution" (hereinafter referred to as "this Supplementary Agreement") is an additional license term applicable to this Project.
+
+1.2 Except for matters expressly provided in this Supplementary Agreement, the licensing, copying, modification, linking, republication, and other related rights of the Project code remain subject to the GNU Lesser General Public License v3.0 (hereinafter referred to as "LGPL-3.0") and its applicable terms attached to the Project.
+
+1.3 This Supplementary Agreement is intended to stipulate the attribution, attribution, and related information retention requirements of the copyright owner of this Project, and should not be construed as granting third-party rights that the Licensor does not possess.
+
+1.4 For third-party code, materials, libraries, resources, or other content in this Project that do not belong to the Licensor, their respective copyrights and licenses continue to be controlled by their respective rights holders and licenses. This Supplementary Agreement shall not be construed as changing or expanding the scope of licenses for such third-party content.
+
+────────────────────────────────────
+
+Article 2 - Definitions
+
+2.1 "This Project" refers to mods, programs, source code, binary files, and related project files developed by the Licensor, copyrighted by the Licensor, or licensed by the Licensor, and clearly marked as subject to this Supplementary Agreement.
+
+2.2 "Licensed Content" refers to content in this Project that is copyrighted by the Licensor or for which the Licensor has the right to stipulate attribution requirements under this Supplementary Agreement.
+
+2.3 "Use" includes but is not limited to copying, integrating, linking, loading, modifying, adapting, repackaging, republishing, distributing, or publishing this Project as part of other software, mods, modpacks, or projects.
+
+2.4 "Distributed Work" refers to works that contain, integrate, accompany, repackage, or otherwise distribute Licensed Content, including but not limited to game modpacks, mod integration packages, software distribution packages, and derivative projects.
+
+2.5 "Attribution Information" refers to author names, organization names, project names, copyright notices, and other information designated by the Licensor to indicate the source of this Project or the identity of the author.
+
+2.6 "Attribution Waiver" refers to the Licensor's permission, in a clear and verifiable manner under this Supplementary Agreement, for a specific Distributed Work to be wholly or partially exempted from the attribution obligations stipulated in this Supplementary Agreement.
+
+2.7 "Waived Work" refers to a specific work, project, version, or distribution object that has been expressly granted an Attribution Waiver by the Licensor.
+
+────────────────────────────────────
+
+Article 3 - Default Attribution Obligations
+
+3.1 Unless otherwise expressly provided in this Supplementary Agreement, any Distributed Work that distributes Licensed Content shall fulfill the attribution obligations stipulated in this Article.
+
+3.2 Distributors may not claim automatic Attribution Waiver on the grounds that this Project is provided free of charge, publicly released, publicly downloadable, licensed under LGPL-3.0, or for other similar reasons.
+
+3.3 Distributors shall retain complete and accurate Attribution Information in Distributed Works, and shall not intentionally delete, hide, modify, or otherwise make it difficult for ordinary users to reasonably identify the authorship or source relationship between the Licensor and this Project.
+
+3.4 If a Distributed Work has Credits, acknowledgments, thanks, about this project, license description, mod list, project description page, or other pages or areas used to explain the sources of third-party software, the Attribution Information should in principle be placed in one of them, and should enable ordinary users to reasonably see and identify such attribution.
+
+3.5 For Distributed Works published through the Internet or other public channels, if the work has a public project homepage, release page, project description page, or similar page, the distributor shall provide Attribution Information on that page or in a description area directly associated with that page.
+
+3.6 The attribution requirement should not be construed as requiring the distributor to list the Licensor as the author of that Distributed Work. Distributors may clearly state their own contributions to the Distributed Work, but may not use such statements to replace, delete, or deny the identity of the Licensor as the original author or copyright owner of this Project.
+
+────────────────────────────────────
+
+Article 4 - Contributors and Author Identity
+
+4.1 Distributors may list their own names, those of other developers, or contributors in Distributed Works.
+
+4.2 Any newly added contributor information shall not delete, replace, or deny the attribution information of the original author and copyright owner of this Project.
+
+4.3 Unless expressly authorized in writing by the Licensor, no one may list the Licensor as a co-author, official maintainer, official partner, or other identity of their Distributed Work, modpack, or other derivative project that may cause ordinary users to have such misunderstandings.
+
+4.4 This Article does not limit distributors from truthfully describing their independent contributions to Distributed Works.
+
+────────────────────────────────────
+
+Article 5 - Attribution Waiver Mechanism
+
+5.1 The Licensor may decide at its own discretion whether to grant an Attribution Waiver to a specific Distributed Work.
+
+5.2 Attribution Waivers must be expressly granted by the Licensor.
+
+5.3 The Licensor's silence, non-response, failure to raise objections, failure to proactively request attribution, or failure to discover use shall not be construed as granting an Attribution Waiver.
+
+5.4 Unless expressly stated by the Licensor, no Distributed Work shall be presumed to be a Waived Work.
+
+5.5 Attribution Waivers may be granted separately for one or more of the following scopes:
+
+(a) Specific Distributed Work;
+(b) Specific modpack;
+(c) Specific project;
+(d) Specific version;
+(e) Specific distribution channel;
+(f) Specific user;
+(g) Specific distribution period;
+(h) Specific use method;
+(i) Other scopes expressly designated by the Licensor.
+
+5.6 Unless expressly provided in an Attribution Waiver, waivers granted for a work shall not automatically extend to:
+
+(a) Other versions of that work;
+(b) Other works by that author;
+(c) Other modpacks or projects;
+(d) Other distributors;
+(e) Other use methods.
+
+5.7 The Licensor may expressly grant permanent, time-limited, version-specific, or other limited-scope Attribution Waivers.
+
+────────────────────────────────────
+
+Article 6 - Form of Waiver
+
+6.1 To avoid disputes, Attribution Waivers should be made in a clear manner that can prove the Licensor's intention.
+
+6.2 The Licensor may grant Attribution Waivers through the following methods:
+
+(a) Clearly listing Waived Works on the official release page of this Project;
+(b) Publishing an official waiver statement;
+(c) Sending clear written permission to specific distributors;
+(d) Clearly expressing waiver in communication records that both parties can save and verify;
+(e) Making clear statements through official project pages controlled by the Licensor.
+
+6.3 General statements such as "can be used," "welcome to use," "free to use," or "no need to contact the author" should not be automatically construed as exempting from the attribution obligations stipulated in this Supplementary Agreement, unless such statements clearly indicate that they also constitute an Attribution Waiver.
+
+────────────────────────────────────
+
+Article 7 - Revocation and Modification of Waivers
+
+7.1 For works expressly granted permanent Attribution Waivers, the Licensor may not retroactively negate lawfully obtained permanent waivers solely due to a later change of intention.
+
+7.2 For Attribution Waivers expressly granted as time-limited, version-specific, or other limited scope, their effectiveness is limited to the scope and period designated by the Licensor.
+
+7.3 Unless otherwise expressly provided by the Licensor, Attribution Waivers do not affect previously lawfully obtained licenses or lawfully completed distribution acts.
+
+────────────────────────────────────
+
+Article 8 - No Circumvention of Attribution Obligations
+
+8.1 Distributors shall not intentionally circumvent the attribution obligations stipulated in this Supplementary Agreement through renaming, repackaging, deleting file information, modifying metadata, hiding Credits, removing copyright notices, or other technical or non-technical means.
+
+8.2 Distributors shall not deny the applicability of this Supplementary Agreement to their distribution acts by claiming that this Project is merely a dependency, library, component, prerequisite mod, internal component, or other technical classification.
+
+8.3 This Article does not limit rights expressly guaranteed by LGPL-3.0 or other applicable licenses.
+
+────────────────────────────────────
+
+Article 9 - Third-Party Content
+
+9.1 This Project may contain or depend on third-party software, code, materials, or other content protected by third-party licenses.
+
+9.2 Distributors must comply with the licenses and copyright requirements applicable to such third-party content.
+
+9.3 This Supplementary Agreement applies only to Licensed Content owned or controlled by the Licensor and its corresponding attribution requirements.
+
+9.4 If a third-party license imposes stricter requirements for attribution, copyright notices, or other attribution information, distributors shall still comply with that third-party license.
+
+────────────────────────────────────
+
+Article 10 - Relationship with the Base License
+
+10.1 This Supplementary Agreement should not be construed as granting distributors rights beyond those permitted by LGPL-3.0.
+
+10.2 If any provision of this Supplementary Agreement conflicts with mandatory legal provisions applicable to this Project or provisions in the base license that cannot be legally modified, this Supplementary Agreement shall be interpreted and applied to the maximum extent permitted by law.
+
+10.3 If any provision of this Supplementary Agreement is determined by a court of competent jurisdiction to be invalid, unenforceable, or in irreconcilable conflict with the base license, that provision shall be limited or adjusted to the minimum extent permitted by law, and the remaining provisions shall continue to be effective.
+
+────────────────────────────────────
+
+Article 11 - Copyright and Ownership Declarations
+
+11.1 This Supplementary Agreement does not transfer any copyright, authorship, or other intellectual property rights that the Licensor has in this Project.
+
+11.2 Unless otherwise expressly stated in writing, the Licensor retains all rights it possesses under law.
+
+11.3 The attribution requirements in this Supplementary Agreement shall not be construed as the Licensor asserting ownership over the Distributed Work itself.
+
+────────────────────────────────────
+
+Article 12 - Manner of Compliance
+
+12.1 Any user who wishes to distribute this Project but cannot meet the attribution requirements of this Supplementary Agreement should apply to the Licensor for an Attribution Waiver before distribution.
+
+12.2 The Licensor may freely decide whether to grant such waiver, and may independently decide the scope, duration, and conditions of the waiver.
+
+12.3 Unless expressly waived, users shall fulfill attribution obligations in accordance with this Supplementary Agreement.
+
+────────────────────────────────────
+
+Article 13 - Version and Interpretation
+
+13.1 The version number of this document is used to identify the specific text version of this Supplementary Agreement.
+
+13.2 The licenses and supplementary agreements applicable to a specific version of the project shall be based on the license files accompanying the project at the time of release.
+
+13.3 The Licensor may publish new versions of this Supplementary Agreement. New versions should not automatically change expressly granted permanent waivers for specific works, unless the relevant waiver expressly allows its scope to change.
+
+────────────────────────────────────
+
+Article 14 - Final Provisions
+
+14.1 Users may obtain corresponding rights in accordance with applicable licenses, subject to compliance with the base license and this Supplementary Agreement.
+
+14.2 Nothing in this Supplementary Agreement limits the inalienable rights granted to users by applicable law.
+
+14.3 The core purpose of this Supplementary Agreement is to ensure that when Licensed Content is publicly distributed, integrated, or reused, the Licensor, as the original author and copyright owner, can obtain appropriate, accurate, and identifiable attribution.
