@@ -87,9 +87,9 @@ public class ShopRootWidget extends WidgetGroup {
     private static final int COL_BTN_BORDER = 0x66586276;
     private static final int COL_SCROLL_TRACK = 0x3306080C;
     private static final int COL_SCROLL_THUMB = 0x88788296;
-    private static final int COL_MODAL_BACKDROP = 0x66040508;
-    private static final int COL_MODAL_BG = 0xA80A0D14;
-    private static final int COL_MODAL_BORDER = 0xAA6E788C;
+    private static final int COL_MODAL_BACKDROP = 0x7A040508;
+    private static final int COL_MODAL_BG = 0xDC0B0E16;
+    private static final int COL_MODAL_BORDER = 0xBB6E788C;
 
     private static final int COL_TEXT_MAIN = 0xFFF2F6FC;
     private static final int COL_TEXT_DIM = 0xFFA6B0C2;
@@ -162,6 +162,7 @@ public class ShopRootWidget extends WidgetGroup {
 
     // Withdraw / Balance sub-panel overlay
     private WidgetGroup withdrawModalBackdrop;
+    private DraggableModalPanel withdrawModalPanel;
     private WidgetGroup withdrawModalContent;
     private TextFieldWidget smartWithdrawField;
     private TextFieldWidget transferField;
@@ -172,6 +173,8 @@ public class ShopRootWidget extends WidgetGroup {
 
         if (player != null && player.level().isClientSide) {
             loadClientPreferences();
+        } else if (player instanceof ServerPlayer sp) {
+            this.activeAccount = ShopService.resolvePreferredAccount(sp);
         }
 
         setBackground(new GuiTextureGroup(
@@ -331,25 +334,23 @@ public class ShopRootWidget extends WidgetGroup {
         outsideClick.setClientSideWidget();
         withdrawModalBackdrop.addWidget(outsideClick);
 
-        int mx = (GUI_WIDTH - 244) / 2;
-        int my = (GUI_HEIGHT - 164) / 2;
-        WidgetGroup modalShell = new WidgetGroup(mx, my, 244, 164);
-        modalShell.setClientSideWidget();
-        modalShell.setBackground(new GuiTextureGroup(
+        int modalW = 256;
+        int modalH = 190;
+        int mx = (GUI_WIDTH - modalW) / 2;
+        int my = (GUI_HEIGHT - modalH) / 2;
+        withdrawModalPanel = new DraggableModalPanel(mx, my, modalW, modalH);
+        withdrawModalPanel.setClientSideWidget();
+        withdrawModalPanel.setBackground(new GuiTextureGroup(
                 new ColorRectTexture(COL_MODAL_BG),
                 new ColorBorderTexture(1, COL_MODAL_BORDER)
         ));
-        ButtonWidget clickShield = new ButtonWidget(0, 0, 244, 164, IGuiTexture.EMPTY, cd -> {
-        });
-        clickShield.setClientSideWidget();
-        modalShell.addWidget(clickShield);
-        withdrawModalBackdrop.addWidget(modalShell);
+        withdrawModalBackdrop.addWidget(withdrawModalPanel);
 
-        withdrawModalContent = new WidgetGroup(mx, my, 244, 164);
+        withdrawModalContent = new WidgetGroup(0, 0, modalW, modalH);
         withdrawModalContent.setClientSideWidget();
-        withdrawModalBackdrop.addWidget(withdrawModalContent);
+        withdrawModalPanel.addWidget(withdrawModalContent);
 
-        smartWithdrawField = new TextFieldWidget(mx + 11, my + 117, 66, 10,
+        smartWithdrawField = new TextFieldWidget(57, 135, 110, 10,
                 () -> String.valueOf(smartWithdrawAmount),
                 val -> {
                     try {
@@ -362,9 +363,9 @@ public class ShopRootWidget extends WidgetGroup {
         smartWithdrawField.setBordered(false);
         smartWithdrawField.setTextColor(COL_TEXT_MAIN);
         smartWithdrawField.setNumbersOnly(1L, 1_000_000_000L);
-        withdrawModalBackdrop.addWidget(smartWithdrawField);
+        withdrawModalPanel.addWidget(smartWithdrawField);
 
-        transferField = new TextFieldWidget(mx + 11, my + 144, 66, 10,
+        transferField = new TextFieldWidget(11, 172, 70, 10,
                 () -> String.valueOf(transferAmount),
                 val -> {
                     try {
@@ -377,7 +378,7 @@ public class ShopRootWidget extends WidgetGroup {
         transferField.setBordered(false);
         transferField.setTextColor(COL_TEXT_MAIN);
         transferField.setNumbersOnly(1L, 1_000_000_000L);
-        withdrawModalBackdrop.addWidget(transferField);
+        withdrawModalPanel.addWidget(transferField);
     }
 
     // ==================== LDLIB1 SYNC LIFECYCLE ====================
@@ -447,6 +448,7 @@ public class ShopRootWidget extends WidgetGroup {
             case ACTION_SET_ACCOUNT -> {
                 AccountType requested = buffer.readEnum(AccountType.class);
                 boolean silent = buffer.readBoolean();
+                PlayerShopCapability.get(serverPlayer).setPreferredAccount(requested);
                 Optional<TeamBridge.TeamInfo> team = TeamBridge.getTeamInfo(serverPlayer);
                 if (requested == AccountType.TEAM && team.isPresent()) {
                     activeAccount = AccountType.TEAM;
@@ -778,6 +780,16 @@ public class ShopRootWidget extends WidgetGroup {
 
     @Override
     @OnlyIn(Dist.CLIENT)
+    public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        if (withdrawModalOpen) {
+            withdrawModalBackdrop.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+            return;
+        }
+        super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
     public void drawOverlay(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         super.drawOverlay(graphics, mouseX, mouseY, partialTicks);
 
@@ -822,6 +834,9 @@ public class ShopRootWidget extends WidgetGroup {
         sortModeBtn.setActive(!open);
         viewModeBtn.setActive(!open);
 
+        if (withdrawModalPanel != null) {
+            withdrawModalPanel.stopDragging();
+        }
         if (open) {
             rebuildWithdrawModal();
         }
@@ -1159,26 +1174,21 @@ public class ShopRootWidget extends WidgetGroup {
         lastRenderedModalHash = computeModalVisualHash();
         withdrawModalContent.clearAllWidgets();
         boolean showTransfer = hasTeam;
+        boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
+        boolean withdrawBlocked = isTeam && !canTeamWithdraw;
+
         transferField.setVisible(withdrawModalOpen && showTransfer);
         transferField.setActive(withdrawModalOpen && showTransfer);
         smartWithdrawField.setVisible(withdrawModalOpen);
         smartWithdrawField.setActive(withdrawModalOpen);
 
+        // ===== 1. DRAGGABLE TITLE BAR (y=0..20) =====
         LabelWidget titleLbl = new LabelWidget(8, 7, Component.translatable("nekoshop.ui.modal_title"));
         titleLbl.setClientSideWidget();
         titleLbl.setTextColor(COL_AQUA);
         withdrawModalContent.addWidget(titleLbl);
 
-        boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
-        String activeLabel = isTeam
-                ? Component.translatable("nekoshop.ui.account_team", truncate(teamName, 8)).getString()
-                : Component.translatable("nekoshop.ui.account_personal").getString();
-        LabelWidget accBadge = new LabelWidget(112, 7, activeLabel);
-        accBadge.setClientSideWidget();
-        accBadge.setTextColor(isTeam ? COL_AQUA : COL_GOLD);
-        withdrawModalContent.addWidget(accBadge);
-
-        ButtonWidget closeBtn = new ButtonWidget(224, 5, 14, 14,
+        ButtonWidget closeBtn = new ButtonWidget(236, 4, 14, 14,
                 makeFlatBtnTex("x", 0x7826161A, 0xAAFF6B6B, 0xFFFF9090),
                 cd -> {
                     if (cd.isRemote) {
@@ -1188,32 +1198,156 @@ public class ShopRootWidget extends WidgetGroup {
         closeBtn.setClientSideWidget();
         withdrawModalContent.addWidget(closeBtn);
 
-        LabelWidget pBalLbl = new LabelWidget(8, 22,
-                Component.translatable("nekoshop.ui.personal_bal", NekoShopConfig.formatCurrency(personalBalance)).getString());
-        pBalLbl.setClientSideWidget();
-        pBalLbl.setTextColor(COL_TEXT_MAIN);
-        withdrawModalContent.addWidget(pBalLbl);
-
-        if (hasTeam) {
-            LabelWidget tBalLbl = new LabelWidget(124, 22,
-                    Component.translatable("nekoshop.ui.team_bal", NekoShopConfig.formatCurrency(teamBalance)).getString());
-            tBalLbl.setClientSideWidget();
-            tBalLbl.setTextColor(COL_AQUA);
-            withdrawModalContent.addWidget(tBalLbl);
+        // ===== 2. CLICKABLE ACCOUNT SELECTOR CARDS (y=25..55) =====
+        // Left: Personal Account Card (x=8, w=117, h=30)
+        boolean personalActive = !isTeam;
+        WidgetGroup personalCard = new WidgetGroup(8, 25, 117, 30);
+        personalCard.setClientSideWidget();
+        personalCard.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(personalActive ? 0x80241D0F : 0x4810141C),
+                new ColorBorderTexture(1, personalActive ? 0xCCFFD54F : COL_PANEL_BORDER)
+        ));
+        if (personalActive) {
+            ImageWidget accent = new ImageWidget(1, 1, 2, 28, new ColorRectTexture(COL_GOLD));
+            accent.setClientSideWidget();
+            personalCard.addWidget(accent);
         }
+        ImageWidget pIcon = new ImageWidget(6, 4, 10, 10, ICON_PERSONAL);
+        pIcon.setClientSideWidget();
+        personalCard.addWidget(pIcon);
 
-        LabelWidget coinSecLbl = new LabelWidget(8, 36, Component.translatable("nekoshop.ui.withdraw_title"));
+        LabelWidget pTitle = new LabelWidget(19, 5, Component.translatable("nekoshop.ui.modal_personal_card"));
+        pTitle.setClientSideWidget();
+        pTitle.setTextColor(personalActive ? COL_GOLD : COL_TEXT_DIM);
+        personalCard.addWidget(pTitle);
+
+        LabelWidget pBal = new LabelWidget(6, 17, NekoShopConfig.formatCurrency(personalBalance));
+        pBal.setClientSideWidget();
+        pBal.setTextColor(personalActive ? COL_TEXT_MAIN : COL_TEXT_DIM);
+        personalCard.addWidget(pBal);
+
+        ButtonWidget pClick = new ButtonWidget(0, 0, 117, 30, IGuiTexture.EMPTY, cd -> {
+            if (cd.isRemote && activeAccount != AccountType.PERSONAL) {
+                NekoShopConfig.setClientPreferredAccount(AccountType.PERSONAL);
+                sendSwitchAccount(AccountType.PERSONAL, false);
+            }
+        });
+        pClick.setClientSideWidget();
+        pClick.setHoverTexture(new ColorRectTexture(0x1EFFFFFF));
+        pClick.setHoverTooltips(List.of(
+                Component.translatable("nekoshop.ui.modal_personal_card").withStyle(ChatFormatting.GOLD),
+                Component.translatable(personalActive
+                                ? "nekoshop.ui.modal_account_selected"
+                                : "nekoshop.ui.modal_account_click_select")
+                        .withStyle(personalActive ? ChatFormatting.GREEN : ChatFormatting.GRAY)
+        ));
+        personalCard.addWidget(pClick);
+        withdrawModalContent.addWidget(personalCard);
+
+        // Right: Team Account Card (x=131, w=117, h=30)
+        boolean teamActive = isTeam;
+        WidgetGroup teamCard = new WidgetGroup(131, 25, 117, 30);
+        teamCard.setClientSideWidget();
+        teamCard.setBackground(new GuiTextureGroup(
+                new ColorRectTexture(teamActive ? 0x8010252E : (hasTeam ? 0x4810141C : 0x30090B10)),
+                new ColorBorderTexture(1, teamActive ? 0xCC55FFFF : (hasTeam ? COL_PANEL_BORDER : 0x26FFFFFF))
+        ));
+        if (teamActive) {
+            ImageWidget accent = new ImageWidget(1, 1, 2, 28, new ColorRectTexture(COL_AQUA));
+            accent.setClientSideWidget();
+            teamCard.addWidget(accent);
+        }
+        ImageWidget tIcon = new ImageWidget(6, 4, 10, 10, ICON_TEAM);
+        tIcon.setClientSideWidget();
+        teamCard.addWidget(tIcon);
+
+        String teamTitleStr = hasTeam && !teamName.isBlank()
+                ? truncate(teamName, 12)
+                : Component.translatable("nekoshop.ui.modal_team_card").getString();
+        LabelWidget tTitle = new LabelWidget(19, 5, teamTitleStr);
+        tTitle.setClientSideWidget();
+        tTitle.setTextColor(teamActive ? COL_AQUA : COL_TEXT_DIM);
+        teamCard.addWidget(tTitle);
+
+        String tBalStr = hasTeam
+                ? NekoShopConfig.formatCurrency(teamBalance)
+                : Component.translatable(teamFeatureEnabled ? "nekoshop.ui.modal_no_team" : "nekoshop.ui.modal_team_off").getString();
+        LabelWidget tBal = new LabelWidget(6, 17, tBalStr);
+        tBal.setClientSideWidget();
+        tBal.setTextColor(teamActive ? COL_AQUA : (hasTeam ? COL_TEXT_DIM : 0xFF757D8C));
+        teamCard.addWidget(tBal);
+
+        ButtonWidget tClick = new ButtonWidget(0, 0, 117, 30, IGuiTexture.EMPTY, cd -> {
+            if (cd.isRemote) {
+                if (!teamFeatureEnabled) {
+                    showLocalToast(Component.translatable("nekoshop.msg.team_disabled").getString(), false);
+                    return;
+                }
+                if (!hasTeam) {
+                    showLocalToast(Component.translatable("nekoshop.msg.no_team").getString(), false);
+                    return;
+                }
+                if (activeAccount != AccountType.TEAM) {
+                    NekoShopConfig.setClientPreferredAccount(AccountType.TEAM);
+                    sendSwitchAccount(AccountType.TEAM, false);
+                }
+            }
+        });
+        tClick.setClientSideWidget();
+        if (hasTeam) {
+            tClick.setHoverTexture(new ColorRectTexture(0x1E55FFFF));
+        }
+        List<Component> teamTips = new ArrayList<>();
+        teamTips.add(hasTeam
+                ? Component.translatable("nekoshop.ui.account_team", teamName).withStyle(ChatFormatting.AQUA)
+                : Component.translatable("nekoshop.ui.modal_team_card").withStyle(ChatFormatting.GRAY));
+        if (!teamFeatureEnabled) {
+            teamTips.add(Component.translatable("nekoshop.msg.team_disabled").withStyle(ChatFormatting.RED));
+        } else if (!hasTeam) {
+            teamTips.add(Component.translatable("nekoshop.ui.join_ftb_team_hint").withStyle(ChatFormatting.GRAY));
+        } else {
+            teamTips.add(Component.translatable(teamActive
+                            ? "nekoshop.ui.modal_account_selected"
+                            : "nekoshop.ui.modal_account_click_select")
+                    .withStyle(teamActive ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        }
+        tClick.setHoverTooltips(teamTips);
+        teamCard.addWidget(tClick);
+        withdrawModalContent.addWidget(teamCard);
+
+        // ===== 3. SECTION 1: PHYSICAL COIN EXCHANGE (y=60..146) =====
+        Component secTitle = Component.translatable("nekoshop.ui.coin_section_title")
+                .append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY))
+                .append(Component.translatable(isTeam ? "nekoshop.ui.team_short" : "nekoshop.ui.personal_short")
+                        .withStyle(isTeam ? ChatFormatting.AQUA : ChatFormatting.GOLD));
+        LabelWidget coinSecLbl = new LabelWidget(8, 63, secTitle);
         coinSecLbl.setClientSideWidget();
-        coinSecLbl.setTextColor(COL_TEXT_DIM);
+        coinSecLbl.setTextColor(COL_TEXT_MAIN);
         withdrawModalContent.addWidget(coinSecLbl);
 
-        boolean withdrawBlocked = isTeam && !canTeamWithdraw;
-        List<PhysicalCoinEntry> coins = ShopDataManager.get().getPhysicalCoins();
+        ButtonWidget depAllBtn = new ButtonWidget(184, 60, 64, 14,
+                makeFlatBtnTex(Component.translatable("nekoshop.ui.deposit_all").getString(),
+                        0x78142B22, 0xAA55FF55, 0xFF90FFAE),
+                cd -> {
+                    if (cd.isRemote) {
+                        sendDepositAll();
+                    }
+                });
+        depAllBtn.setClientSideWidget();
+        depAllBtn.setHoverTooltips(List.of(
+                Component.translatable("nekoshop.ui.deposit_all").withStyle(ChatFormatting.GREEN),
+                Component.translatable(isTeam
+                                ? "nekoshop.ui.deposit_all_tip_team"
+                                : "nekoshop.ui.deposit_all_tip_personal")
+                        .withStyle(ChatFormatting.GRAY)
+        ));
+        withdrawModalContent.addWidget(depAllBtn);
 
-        DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(8, 48, 228, 60);
+        List<PhysicalCoinEntry> coins = ShopDataManager.get().getPhysicalCoins();
+        DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(8, 77, 240, 52);
         coinGrid.setClientSideWidget();
         coinGrid.setBackground(new GuiTextureGroup(
-                new ColorRectTexture(0x55080A0F),
+                new ColorRectTexture(0x6607090E),
                 new ColorBorderTexture(1, COL_PANEL_BORDER)
         ));
         coinGrid.setYScrollBarWidth(3);
@@ -1221,14 +1355,14 @@ public class ShopRootWidget extends WidgetGroup {
         withdrawModalContent.addWidget(coinGrid);
 
         if (coins.isEmpty()) {
-            LabelWidget none = new LabelWidget(8, 22, Component.translatable("nekoshop.ui.no_physical_coins"));
+            LabelWidget none = new LabelWidget(8, 20, Component.translatable("nekoshop.ui.no_physical_coins"));
             none.setClientSideWidget();
             none.setTextColor(COL_TEXT_DIM);
             coinGrid.addWidget(none);
         } else {
             int cols = 4;
-            int cw = 52;
-            int ch = 26;
+            int cw = 55;
+            int ch = 22;
             for (int i = 0; i < coins.size(); i++) {
                 final int coinIdx = i;
                 PhysicalCoinEntry coin = coins.get(i);
@@ -1242,15 +1376,15 @@ public class ShopRootWidget extends WidgetGroup {
                 WidgetGroup card = new WidgetGroup(cx, cy, cw, ch);
                 card.setClientSideWidget();
                 card.setBackground(new GuiTextureGroup(
-                        new ColorRectTexture(disabled ? 0x44101218 : 0x66161B26),
+                        new ColorRectTexture(disabled ? 0x44101218 : 0x6C151B26),
                         new ColorBorderTexture(1, disabled ? 0x55FF5555 : COL_BTN_BORDER)
                 ));
 
-                ImageWidget icon = new ImageWidget(3, 5, 16, 16, new ItemStackTexture(stack));
+                ImageWidget icon = new ImageWidget(3, 3, 16, 16, new ItemStackTexture(stack));
                 icon.setClientSideWidget();
                 card.addWidget(icon);
 
-                LabelWidget valLbl = new LabelWidget(21, 9, String.valueOf(coin.value()));
+                LabelWidget valLbl = new LabelWidget(21, 7, String.valueOf(coin.value()));
                 valLbl.setClientSideWidget();
                 valLbl.setTextColor(disabled ? COL_TEXT_DIM : COL_GOLD);
                 card.addWidget(valLbl);
@@ -1280,7 +1414,13 @@ public class ShopRootWidget extends WidgetGroup {
             }
         }
 
-        WidgetGroup smartFieldBg = new WidgetGroup(8, 114, 72, 14);
+        // Smart Withdraw Row (y=132..146)
+        LabelWidget amtLbl = new LabelWidget(8, 135, Component.translatable("nekoshop.ui.withdraw_amount_label"));
+        amtLbl.setClientSideWidget();
+        amtLbl.setTextColor(COL_TEXT_DIM);
+        withdrawModalContent.addWidget(amtLbl);
+
+        WidgetGroup smartFieldBg = new WidgetGroup(54, 132, 116, 14);
         smartFieldBg.setClientSideWidget();
         smartFieldBg.setBackground(new GuiTextureGroup(
                 new ColorRectTexture(COL_INPUT_BG),
@@ -1288,7 +1428,7 @@ public class ShopRootWidget extends WidgetGroup {
         ));
         withdrawModalContent.addWidget(smartFieldBg);
 
-        ButtonWidget smartBtn = new ButtonWidget(84, 114, 72, 14,
+        ButtonWidget smartBtn = new ButtonWidget(174, 132, 74, 14,
                 makeFlatBtnTex(Component.translatable("nekoshop.ui.smart_withdraw").getString(),
                         withdrawBlocked ? 0x5516181F : 0x782C2414,
                         withdrawBlocked ? COL_PANEL_BORDER : 0xAAFFD54F,
@@ -1299,21 +1439,34 @@ public class ShopRootWidget extends WidgetGroup {
                     }
                 });
         smartBtn.setClientSideWidget();
+        smartBtn.setHoverTooltips(List.of(
+                Component.translatable("nekoshop.ui.smart_withdraw").withStyle(ChatFormatting.GOLD),
+                Component.translatable(withdrawBlocked
+                                ? "nekoshop.msg.team_withdraw_denied"
+                                : "nekoshop.ui.smart_withdraw_tip")
+                        .withStyle(withdrawBlocked ? ChatFormatting.RED : ChatFormatting.GRAY)
+        ));
         withdrawModalContent.addWidget(smartBtn);
 
-        ButtonWidget depAllBtn = new ButtonWidget(160, 114, 76, 14,
-                makeFlatBtnTex(Component.translatable("nekoshop.ui.deposit_all").getString(),
-                        0x78142B22, 0xAA55FF55, 0xFF90FFAE),
-                cd -> {
-                    if (cd.isRemote) {
-                        sendDepositAll();
-                    }
-                });
-        depAllBtn.setClientSideWidget();
-        withdrawModalContent.addWidget(depAllBtn);
+        // ===== 4. SECTION 2: ACCOUNT TRANSFER (y=152..184) =====
+        ImageWidget secDivider = new ImageWidget(8, 152, 240, 1, new ColorRectTexture(0x28FFFFFF));
+        secDivider.setClientSideWidget();
+        withdrawModalContent.addWidget(secDivider);
+
+        LabelWidget trSecLbl = new LabelWidget(8, 156, Component.translatable("nekoshop.ui.transfer_section_title"));
+        trSecLbl.setClientSideWidget();
+        trSecLbl.setTextColor(COL_TEXT_MAIN);
+        withdrawModalContent.addWidget(trSecLbl);
 
         if (showTransfer) {
-            WidgetGroup trFieldBg = new WidgetGroup(8, 141, 72, 14);
+            if (!canTeamWithdraw) {
+                LabelWidget restrictLbl = new LabelWidget(118, 156, Component.translatable("nekoshop.ui.team_withdraw_restricted_short"));
+                restrictLbl.setClientSideWidget();
+                restrictLbl.setTextColor(COL_RED);
+                withdrawModalContent.addWidget(restrictLbl);
+            }
+
+            WidgetGroup trFieldBg = new WidgetGroup(8, 169, 76, 14);
             trFieldBg.setClientSideWidget();
             trFieldBg.setBackground(new GuiTextureGroup(
                     new ColorRectTexture(COL_INPUT_BG),
@@ -1321,14 +1474,7 @@ public class ShopRootWidget extends WidgetGroup {
             ));
             withdrawModalContent.addWidget(trFieldBg);
 
-            LabelWidget trHint = new LabelWidget(8, 131, Component.translatable(
-                    canTeamWithdraw ? "nekoshop.ui.transfer_title" : "nekoshop.ui.team_withdraw_restricted"
-            ));
-            trHint.setClientSideWidget();
-            trHint.setTextColor(canTeamWithdraw ? COL_TEXT_DIM : COL_RED);
-            withdrawModalContent.addWidget(trHint);
-
-            ButtonWidget toTeamBtn = new ButtonWidget(84, 141, 72, 14,
+            ButtonWidget toTeamBtn = new ButtonWidget(88, 169, 78, 14,
                     makeFlatBtnTex(Component.translatable("nekoshop.ui.to_team").getString(),
                             0x78142A32, 0xAA55FFFF, COL_TEXT_MAIN),
                     cd -> {
@@ -1337,9 +1483,12 @@ public class ShopRootWidget extends WidgetGroup {
                         }
                     });
             toTeamBtn.setClientSideWidget();
+            toTeamBtn.setHoverTooltips(List.of(
+                    Component.translatable("nekoshop.ui.to_team_tip").withStyle(ChatFormatting.AQUA)
+            ));
             withdrawModalContent.addWidget(toTeamBtn);
 
-            ButtonWidget toPersonalBtn = new ButtonWidget(160, 141, 76, 14,
+            ButtonWidget toPersonalBtn = new ButtonWidget(170, 169, 78, 14,
                     makeFlatBtnTex(Component.translatable("nekoshop.ui.to_personal").getString(),
                             canTeamWithdraw ? 0x781B253A : 0x5516181F,
                             canTeamWithdraw ? 0xAA6EA8FF : COL_PANEL_BORDER,
@@ -1350,9 +1499,15 @@ public class ShopRootWidget extends WidgetGroup {
                         }
                     });
             toPersonalBtn.setClientSideWidget();
+            toPersonalBtn.setHoverTooltips(List.of(
+                    Component.translatable(canTeamWithdraw
+                                    ? "nekoshop.ui.to_personal_tip"
+                                    : "nekoshop.msg.team_withdraw_denied")
+                            .withStyle(canTeamWithdraw ? ChatFormatting.GOLD : ChatFormatting.RED)
+            ));
             withdrawModalContent.addWidget(toPersonalBtn);
         } else {
-            LabelWidget hint = new LabelWidget(8, 143, Component.translatable(
+            LabelWidget hint = new LabelWidget(8, 171, Component.translatable(
                     teamFeatureEnabled ? "nekoshop.ui.join_ftb_team_hint" : "nekoshop.msg.team_disabled"
             ));
             hint.setClientSideWidget();
@@ -1933,5 +2088,99 @@ public class ShopRootWidget extends WidgetGroup {
         return secs == 0
                 ? mins + "m"
                 : String.format(Locale.ROOT, "%dm %02ds", mins, secs);
+    }
+
+    /**
+     * Draggable floating modal container using LDLib's {@link #addSelfPosition(int, int)} (same pattern as LDLib's FloatViewWidget).
+     * Dragging on the title bar or any non-interactive panel area moves the whole panel and all child widgets smoothly.
+     */
+    private static final class DraggableModalPanel extends WidgetGroup {
+        private boolean dragging = false;
+        private double dragAccumX = 0.0;
+        private double dragAccumY = 0.0;
+
+        DraggableModalPanel(int x, int y, int width, int height) {
+            super(x, y, width, height);
+        }
+
+        void stopDragging() {
+            this.dragging = false;
+            this.dragAccumX = 0.0;
+            this.dragAccumY = 0.0;
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+            super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
+            int x = getPositionX();
+            int y = getPositionY();
+            int w = getSizeWidth();
+            // Subtle title-bar separator below the draggable header
+            graphics.fill(x + 1, y + 20, x + w - 1, y + 21, dragging ? 0x6655FFFF : 0x2AFFFFFF);
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            this.dragging = false;
+            if (!isVisible() || !isActive()) {
+                return false;
+            }
+            if (super.mouseClicked(mouseX, mouseY, button)) {
+                return true;
+            }
+            if (isMouseOverElement(mouseX, mouseY)) {
+                if (button == 0) {
+                    this.dragging = true;
+                    this.dragAccumX = 0.0;
+                    this.dragAccumY = 0.0;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+            if (this.dragging && button == 0) {
+                this.dragAccumX += dragX;
+                this.dragAccumY += dragY;
+                int dx = (int) this.dragAccumX;
+                int dy = (int) this.dragAccumY;
+                if (dx != 0 || dy != 0) {
+                    this.dragAccumX -= dx;
+                    this.dragAccumY -= dy;
+                    if (gui != null) {
+                        int minX = 4;
+                        int minY = 4;
+                        int maxX = Math.max(minX, gui.getScreenWidth() - getSizeWidth() - 4);
+                        int maxY = Math.max(minY, gui.getScreenHeight() - getSizeHeight() - 4);
+                        int curX = getPositionX();
+                        int curY = getPositionY();
+                        int targetX = Math.max(minX, Math.min(maxX, curX + dx));
+                        int targetY = Math.max(minY, Math.min(maxY, curY + dy));
+                        dx = targetX - curX;
+                        dy = targetY - curY;
+                    }
+                    if (dx != 0 || dy != 0) {
+                        addSelfPosition(dx, dy);
+                    }
+                }
+                return true;
+            }
+            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public boolean mouseReleased(double mouseX, double mouseY, int button) {
+            if (this.dragging) {
+                this.dragging = false;
+                return true;
+            }
+            return super.mouseReleased(mouseX, mouseY, button);
+        }
     }
 }

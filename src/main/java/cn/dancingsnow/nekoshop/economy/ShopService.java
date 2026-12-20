@@ -767,6 +767,16 @@ public final class ShopService {
                 NekoShopConfig.formatCurrency(actualValue)));
     }
 
+    public static AccountType resolvePreferredAccount(ServerPlayer player) {
+        AccountType preferred = PlayerShopCapability.get(player).getPreferredAccount();
+        if (preferred == AccountType.TEAM
+                && NekoShopConfig.ENABLE_TEAM_ACCOUNT.get()
+                && TeamBridge.getTeamInfo(player).isPresent()) {
+            return AccountType.TEAM;
+        }
+        return AccountType.PERSONAL;
+    }
+
     public static ActionResult depositSingleStack(ServerPlayer player, AccountType accountType, ItemStack stack) {
         if (stack.isEmpty()) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.no_coin_in_slot"));
@@ -795,7 +805,10 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
         }
         stack.setCount(0);
-        return ActionResult.ok(Component.translatable("nekoshop.msg.deposit_success",
+        String msgKey = accountType == AccountType.TEAM
+                ? "nekoshop.msg.deposit_success_team"
+                : "nekoshop.msg.deposit_success_personal";
+        return ActionResult.ok(Component.translatable(msgKey,
                 NekoShopConfig.formatCurrency(added)));
     }
 
@@ -837,7 +850,10 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.no_coins_in_inventory"));
         }
         player.inventoryMenu.broadcastChanges();
-        return ActionResult.ok(Component.translatable("nekoshop.msg.deposit_success",
+        String msgKey = accountType == AccountType.TEAM
+                ? "nekoshop.msg.deposit_success_team"
+                : "nekoshop.msg.deposit_success_personal";
+        return ActionResult.ok(Component.translatable(msgKey,
                 NekoShopConfig.formatCurrency(totalAdded)));
     }
 

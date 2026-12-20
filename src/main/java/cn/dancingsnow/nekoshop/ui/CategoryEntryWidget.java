@@ -47,6 +47,10 @@ public class CategoryEntryWidget extends Widget {
         setClientSideWidget();
     }
 
+    private boolean isEffectivelyActive() {
+        return isActive() && (parent == null || parent.isActive());
+    }
+
     @Override
     @OnlyIn(Dist.CLIENT)
     public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
@@ -54,7 +58,7 @@ public class CategoryEntryWidget extends Widget {
         int y = getPositionY();
         int w = getSizeWidth();
         int h = getSizeHeight();
-        boolean hovered = isActive() && isMouseOverElement(mouseX, mouseY);
+        boolean hovered = isEffectivelyActive() && isMouseOverElement(mouseX, mouseY);
 
         int bg = selected ? BG_SELECTED : (hovered ? BG_HOVER : BG_NORMAL);
         int border = selected ? BORDER_SELECTED : BORDER_NORMAL;
@@ -93,7 +97,7 @@ public class CategoryEntryWidget extends Widget {
     @OnlyIn(Dist.CLIENT)
     public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
-        if (isActive() && isMouseOverElement(mouseX, mouseY) && !tooltips.isEmpty()
+        if (isEffectivelyActive() && isMouseOverElement(mouseX, mouseY) && !tooltips.isEmpty()
                 && gui != null && gui.getModularUIGui() != null) {
             gui.getModularUIGui().setHoverTooltip(tooltips, ItemStack.EMPTY, null, null);
         }
@@ -102,7 +106,7 @@ public class CategoryEntryWidget extends Widget {
     @Override
     @OnlyIn(Dist.CLIENT)
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (isActive() && button == 0 && isMouseOverElement(mouseX, mouseY)) {
+        if (isEffectivelyActive() && button == 0 && isMouseOverElement(mouseX, mouseY)) {
             playButtonClickSound();
             onClick.run();
             return true;

@@ -1,5 +1,6 @@
 package cn.dancingsnow.nekoshop.network;
 
+import cn.dancingsnow.nekoshop.NekoShopConfig;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;
@@ -77,7 +78,10 @@ public record ClientboundSyncShopDataPacket(
 
     public static void handle(ClientboundSyncShopDataPacket pkt, Supplier<NetworkEvent.Context> ctxSupplier) {
         NetworkEvent.Context ctx = ctxSupplier.get();
-        ctx.enqueueWork(() -> ShopDataManager.get().applyClientSync(pkt.datapackCoins, pkt.categories, pkt.groups, pkt.offers));
+        ctx.enqueueWork(() -> {
+            ShopDataManager.get().applyClientSync(pkt.datapackCoins, pkt.categories, pkt.groups, pkt.offers);
+            NekoShopNetwork.sendToServer(new ServerboundSyncAccountPreferencePacket(NekoShopConfig.getClientPreferredAccount()));
+        });
         ctx.setPacketHandled(true);
     }
 }

@@ -59,15 +59,16 @@ public class PhysicalCoinItem extends Item {
             if (!NekoShopConfig.ENABLE_RIGHT_CLICK_DEPOSIT.get()) {
                 return InteractionResultHolder.pass(stack);
             }
+            AccountType targetAccount = ShopService.resolvePreferredAccount(serverPlayer);
             if (player.isShiftKeyDown()) {
-                ShopService.ActionResult result = ShopService.depositSingleStack(serverPlayer, AccountType.PERSONAL, stack);
+                ShopService.ActionResult result = ShopService.depositSingleStack(serverPlayer, targetAccount, stack);
                 serverPlayer.displayClientMessage(result.message(), true);
                 return result.success()
                         ? InteractionResultHolder.consume(stack)
                         : InteractionResultHolder.fail(stack);
             } else {
                 ItemStack single = stack.copyWithCount(1);
-                ShopService.ActionResult result = ShopService.depositSingleStack(serverPlayer, AccountType.PERSONAL, single);
+                ShopService.ActionResult result = ShopService.depositSingleStack(serverPlayer, targetAccount, single);
                 if (result.success()) {
                     stack.shrink(1);
                     serverPlayer.displayClientMessage(result.message(), true);
@@ -92,5 +93,10 @@ public class PhysicalCoinItem extends Item {
                     .withStyle(ChatFormatting.YELLOW));
         }
         tooltip.add(Component.translatable("item.nekoshop.coin.deposit_hint").withStyle(ChatFormatting.GRAY));
+        boolean preferTeam = NekoShopConfig.getClientPreferredAccount() == AccountType.TEAM;
+        tooltip.add(Component.translatable(preferTeam
+                        ? "item.nekoshop.coin.deposit_target_team"
+                        : "item.nekoshop.coin.deposit_target_personal")
+                .withStyle(preferTeam ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY));
     }
 }

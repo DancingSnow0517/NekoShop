@@ -107,6 +107,10 @@ public class OfferEntryWidget extends Widget {
         return groupId;
     }
 
+    private boolean isEffectivelyActive() {
+        return isActive() && (parent == null || parent.isActive());
+    }
+
     @Override
     @OnlyIn(Dist.CLIENT)
     public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
@@ -114,7 +118,7 @@ public class OfferEntryWidget extends Widget {
         int y = getPositionY();
         int w = getSizeWidth();
         int h = getSizeHeight();
-        boolean hovered = isActive() && isMouseOverElement(mouseX, mouseY);
+        boolean hovered = isEffectivelyActive() && isMouseOverElement(mouseX, mouseY);
         boolean groupLit = groupId != null && Boolean.TRUE.equals(isGroupHighlighted.get());
 
         int bg = hovered ? BG_HOVER : (affordable && !blocked ? BG_READY : BG_DIM);
@@ -179,7 +183,7 @@ public class OfferEntryWidget extends Widget {
     @OnlyIn(Dist.CLIENT)
     public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
-        if (isActive() && isMouseOverElement(mouseX, mouseY)
+        if (isEffectivelyActive() && isMouseOverElement(mouseX, mouseY)
                 && gui != null && gui.getModularUIGui() != null) {
             List<Component> tips = tooltipSupplier.get();
             if (tips != null && !tips.isEmpty()) {
@@ -341,7 +345,7 @@ public class OfferEntryWidget extends Widget {
     @Override
     @OnlyIn(Dist.CLIENT)
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (!isActive() || !isMouseOverElement(mouseX, mouseY)) {
+        if (!isEffectivelyActive() || !isMouseOverElement(mouseX, mouseY)) {
             return false;
         }
         if (button == 0) {

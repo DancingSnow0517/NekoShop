@@ -21,6 +21,7 @@ import java.util.Set;
 public final class PlayerShopData {
     private long balance = 0L;
     private boolean initialized = false;
+    private AccountType preferredAccount = AccountType.PERSONAL;
     private final Set<ResourceLocation> favorites = new LinkedHashSet<>();
     private final Set<ResourceLocation> unlocks = new LinkedHashSet<>();
     private final Map<String, LimitRecord> limits = new HashMap<>();
@@ -98,12 +99,21 @@ public final class PlayerShopData {
         return limits.get(key);
     }
 
+    public AccountType getPreferredAccount() {
+        return preferredAccount == null ? AccountType.PERSONAL : preferredAccount;
+    }
+
+    public void setPreferredAccount(@Nullable AccountType accountType) {
+        this.preferredAccount = accountType == null ? AccountType.PERSONAL : accountType;
+    }
+
     public LimitRecord getOrCreateLimitRecord(String key) {
         return limits.computeIfAbsent(key, k -> new LimitRecord());
     }
 
     public void copyFrom(PlayerShopData other) {
         deserializeNBT(other.serializeNBT());
+        this.preferredAccount = other.getPreferredAccount();
     }
 
     public CompoundTag serializeNBT() {

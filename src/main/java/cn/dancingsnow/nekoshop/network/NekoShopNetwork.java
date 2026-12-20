@@ -39,6 +39,14 @@ public final class NekoShopNetwork {
                 ServerboundOpenShopPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER)
         );
+        CHANNEL.registerMessage(
+                nextId++,
+                ServerboundSyncAccountPreferencePacket.class,
+                ServerboundSyncAccountPreferencePacket::encode,
+                ServerboundSyncAccountPreferencePacket::decode,
+                ServerboundSyncAccountPreferencePacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER)
+        );
     }
 
     public static void sendToPlayer(ServerPlayer player, Object packet) {
