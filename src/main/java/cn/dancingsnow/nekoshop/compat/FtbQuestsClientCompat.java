@@ -79,7 +79,7 @@ public final class FtbQuestsClientCompat {
     /**
      * Composite icon for NekoShop unlock quest rewards:
      * - Offer item icon in full size (or Shop Terminal for shared unlock keys)
-     * - Clean mini NekoShop terminal badge at the top-right corner
+     * - Clean mini NekoShop terminal badge at the bottom-right corner
      */
     public static final class ShopUnlockIcon extends Icon {
         private final Icon baseIcon;
@@ -116,7 +116,7 @@ public final class FtbQuestsClientCompat {
                 GuiHelper.setupDrawing();
                 int termSize = Math.max(8, Math.round(w * 0.52F));
                 int tx = x + w - termSize + 1;
-                int ty = y - 1;
+                int ty = y + h - termSize + 1;
                 terminalBadge.draw(graphics, tx, ty, termSize, termSize);
                 pose.popPose();
             }
