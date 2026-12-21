@@ -469,9 +469,9 @@ public class ShopRootWidget extends WidgetGroup {
 
                 // Left-bottom Balance Box number rendering
                 boolean isTeam = activeAccount == AccountType.TEAM && hasTeam;
-                String balStr = NekoShopConfig.formatCurrency(getActiveBalance());
-                int balColor = isTeam ? ShopUiDraw.accent() : ShopUiDraw.COL_GOLD;
                 int availW = 76;
+                String balStr = ShopUiDraw.formatCurrencyToFit(font, getActiveBalance(), availW, 1.0F);
+                int balColor = isTeam ? ShopUiDraw.accent() : ShopUiDraw.COL_GOLD;
                 int textW = font.width(balStr);
                 PoseStack pose = graphics.pose();
                 pose.pushPose();
@@ -1552,23 +1552,31 @@ public class ShopRootWidget extends WidgetGroup {
         String limitHint = buildLimitHint(st);
 
         String priceText = "";
+        String compactPriceText = "";
         int priceColor = ShopUiDraw.COL_GOLD;
         ItemStack barterIcon = ItemStack.EMPTY;
 
         if (offer.currencyInput() > 0L) {
             long cost = (st != null && st.nextCurrencyCost() > 0L) ? st.nextCurrencyCost() : offer.currencyInput();
             boolean hasItemCost = !offer.itemInputs().isEmpty();
+            String sym = NekoShopConfig.getCurrencySymbol();
+            String symPart = (sym == null || sym.isBlank()) ? "" : " " + sym;
             priceText = hasItemCost
-                    ? cost + "+ " + NekoShopConfig.getCurrencySymbol()
+                    ? NekoShopConfig.formatNumber(cost) + "+" + symPart
                     : NekoShopConfig.formatCurrency(cost);
+            compactPriceText = hasItemCost
+                    ? NekoShopConfig.formatCompactNumber(cost) + "+" + symPart
+                    : NekoShopConfig.formatCompactCurrency(cost);
             priceColor = hasItemCost ? 0xFFE0A8FF : ShopUiDraw.COL_GOLD;
         } else if (offer.currencyOutput() > 0L) {
             priceText = "+" + NekoShopConfig.formatCurrency(offer.currencyOutput());
+            compactPriceText = "+" + NekoShopConfig.formatCompactCurrency(offer.currencyOutput());
             priceColor = 0xFF55FF55;
         } else if (!offer.itemInputs().isEmpty()) {
             ItemRequirement req = offer.itemInputs().get(0);
             barterIcon = req.getDisplayStack();
-            priceText = String.valueOf(req.count());
+            priceText = NekoShopConfig.formatNumber(req.count());
+            compactPriceText = NekoShopConfig.formatCompactNumber(req.count());
             priceColor = ShopUiDraw.accent();
         }
 
@@ -1583,6 +1591,7 @@ public class ShopRootWidget extends WidgetGroup {
                 itemCount,
                 offer.getResolvedTitleComponent(),
                 priceText,
+                compactPriceText,
                 priceColor,
                 barterIcon,
                 limitHint,
@@ -1659,7 +1668,8 @@ public class ShopRootWidget extends WidgetGroup {
         pTitle.setTextColor(personalActive ? ShopUiDraw.COL_GOLD : ShopUiDraw.COL_TEXT_DIM);
         personalCard.addWidget(pTitle);
 
-        LabelWidget pBal = new LabelWidget(7, 17, NekoShopConfig.formatCurrency(personalBalance));
+        Font modalFont = Minecraft.getInstance().font;
+        LabelWidget pBal = new LabelWidget(7, 17, ShopUiDraw.formatCurrencyToFit(modalFont, personalBalance, 104, 1.0F));
         pBal.setClientSideWidget();
         pBal.setTextColor(personalActive ? ShopUiDraw.COL_TEXT_MAIN : ShopUiDraw.COL_TEXT_DIM);
         personalCard.addWidget(pBal);
@@ -1709,7 +1719,7 @@ public class ShopRootWidget extends WidgetGroup {
         teamCard.addWidget(tTitle);
 
         String tBalStr = hasTeam
-                ? NekoShopConfig.formatCurrency(teamBalance)
+                ? ShopUiDraw.formatCurrencyToFit(modalFont, teamBalance, 104, 1.0F)
                 : Component.translatable(teamFeatureEnabled ? "nekoshop.ui.modal_no_team" : "nekoshop.ui.modal_team_off").getString();
         LabelWidget tBal = new LabelWidget(7, 17, tBalStr);
         tBal.setClientSideWidget();
@@ -1829,7 +1839,7 @@ public class ShopRootWidget extends WidgetGroup {
                 icon.setClientSideWidget();
                 card.addWidget(icon);
 
-                LabelWidget valLbl = new LabelWidget(21, 6, String.valueOf(coin.value()));
+                LabelWidget valLbl = new LabelWidget(21, 6, ShopUiDraw.formatNumberToFit(modalFont, coin.value(), 31, 1.0F));
                 valLbl.setClientSideWidget();
                 valLbl.setTextColor(disabled ? ShopUiDraw.COL_TEXT_DIM : ShopUiDraw.COL_GOLD);
                 card.addWidget(valLbl);
@@ -2005,7 +2015,7 @@ public class ShopRootWidget extends WidgetGroup {
             long cost = offer.rules().priceScaling().computeSingleCost(offer.currencyInput(), usedCount);
             boolean enough = getActiveBalance() >= cost;
             String sym = NekoShopConfig.getCurrencySymbol();
-            Component line = Component.literal(" " + cost + " " + (sym.isBlank()
+            Component line = Component.literal(" " + NekoShopConfig.formatNumber(cost) + " " + (sym.isBlank()
                     ? Component.translatable("nekoshop.tooltip.currency_name").getString()
                     : sym));
             if (offer.rules().priceScaling().mode() != OfferRules.ScalingMode.NONE && usedCount > 0) {
@@ -2018,9 +2028,9 @@ public class ShopRootWidget extends WidgetGroup {
             int have = ShopService.countMatchingItems(player.getInventory(), req);
             boolean enough = have >= req.count();
             Component itemName = req.getDisplayName();
-            Component line = Component.literal(" " + req.count() + " ").append(itemName);
+            Component line = Component.literal(" " + NekoShopConfig.formatNumber(req.count()) + " ").append(itemName);
             if (!enough) {
-                line = line.copy().append(" (" + have + "/" + req.count() + ")");
+                line = line.copy().append(" (" + NekoShopConfig.formatNumber(have) + "/" + NekoShopConfig.formatNumber(req.count()) + ")");
             }
             lines.add(line.copy().withStyle(enough ? ChatFormatting.GREEN : ChatFormatting.RED));
         }
@@ -2030,7 +2040,7 @@ public class ShopRootWidget extends WidgetGroup {
             lines.add(Component.empty());
             lines.add(Component.translatable("nekoshop.tooltip.gives").withStyle(ChatFormatting.GOLD));
             for (ShopOffer.ItemReward rew : offer.itemOutputs()) {
-                lines.add(Component.literal(" " + rew.count() + " ")
+                lines.add(Component.literal(" " + NekoShopConfig.formatNumber(rew.count()) + " ")
                         .append(rew.getDisplayStack().getHoverName())
                         .withStyle(ChatFormatting.WHITE));
             }

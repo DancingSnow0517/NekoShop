@@ -5,6 +5,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.ForgeConfigSpec;
 
 import javax.annotation.Nullable;
+import java.util.Locale;
 
 public final class NekoShopConfig {
     public enum DisplayMode {
@@ -158,9 +159,54 @@ public final class NekoShopConfig {
         return SERVER_SPEC.isLoaded() ? CURRENCY_SYMBOL.get() : "NC";
     }
 
+    public static String formatNumber(long amount) {
+        return String.format(Locale.US, "%,d", amount);
+    }
+
+    public static String formatCompactNumber(long amount) {
+        if (amount == Long.MIN_VALUE) {
+            return "-9.2E";
+        }
+        boolean neg = amount < 0L;
+        long abs = Math.abs(amount);
+        if (abs < 1_000L) {
+            return String.valueOf(amount);
+        }
+        String[] suffixes = {"K", "M", "B", "T", "Q"};
+        double value = abs / 1000.0;
+        int idx = 0;
+        while (idx < suffixes.length - 1) {
+            double rounded = value >= 100.0 ? Math.round(value) : Math.round(value * 10.0) / 10.0;
+            if (rounded < 1000.0) {
+                break;
+            }
+            value /= 1000.0;
+            idx++;
+        }
+        String numStr;
+        if (value >= 100.0) {
+            numStr = String.valueOf(Math.round(value));
+        } else {
+            long tenths = Math.round(value * 10.0);
+            if (tenths % 10L == 0L) {
+                numStr = String.valueOf(tenths / 10L);
+            } else {
+                numStr = (tenths / 10L) + "." + (tenths % 10L);
+            }
+        }
+        return (neg ? "-" : "") + numStr + suffixes[idx];
+    }
+
     public static String formatCurrency(long amount) {
         String sym = getCurrencySymbol();
-        return (sym == null || sym.isBlank()) ? String.valueOf(amount) : amount + " " + sym;
+        String num = formatNumber(amount);
+        return (sym == null || sym.isBlank()) ? num : num + " " + sym;
+    }
+
+    public static String formatCompactCurrency(long amount) {
+        String sym = getCurrencySymbol();
+        String num = formatCompactNumber(amount);
+        return (sym == null || sym.isBlank()) ? num : num + " " + sym;
     }
 
     public static long getInitialBalance() {

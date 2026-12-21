@@ -423,13 +423,7 @@ public final class TradeModalWidget extends WidgetGroup {
     }
 
     private static String formatCompactCount(long count) {
-        if (count >= 1_000_000L) {
-            return (count / 1_000_000L) + "M";
-        }
-        if (count >= 10_000L) {
-            return (count / 1_000L) + "k";
-        }
-        return String.valueOf(count);
+        return NekoShopConfig.formatCompactNumber(count);
     }
 
     private record ItemChipHit(int x, int y, int w, int h, ItemStack stack, List<Component> tooltip) {
@@ -626,12 +620,14 @@ public final class TradeModalWidget extends WidgetGroup {
             if (offer.currencyInput() > 0L) {
                 boolean enoughMoney = totalCost != Long.MAX_VALUE && host.getActiveBalance() >= totalCost;
                 totalLbl = Component.translatable("nekoshop.ui.trade_kv_total_cost");
-                totalVal = totalCost == Long.MAX_VALUE ? "∞" : NekoShopConfig.formatCurrency(totalCost);
+                int maxTotalW = Math.max(24, ACC_W - 14 - Math.min(font.width(totalLbl), ACC_W / 2));
+                totalVal = totalCost == Long.MAX_VALUE ? "∞" : ShopUiDraw.formatCurrencyToFit(font, totalCost, maxTotalW, 1.0F);
                 totalValCol = enoughMoney ? ShopUiDraw.COL_GOLD : 0xFFFF7A7A;
                 totalBorder = enoughMoney ? 0x58FFD54F : ShopUiDraw.COL_DANGER_BORDER;
             } else if (offer.currencyOutput() > 0L) {
                 totalLbl = Component.translatable("nekoshop.ui.trade_kv_total_gain");
-                totalVal = "+" + NekoShopConfig.formatCurrency(totalGain);
+                int maxTotalW = Math.max(24, ACC_W - 14 - Math.min(font.width(totalLbl), ACC_W / 2));
+                totalVal = ShopUiDraw.formatCurrencyToFit(font, totalGain, "+", "", maxTotalW, 1.0F);
                 totalValCol = 0xFF7CFC9A;
                 totalBorder = 0x5855FF88;
             } else {
@@ -710,10 +706,7 @@ public final class TradeModalWidget extends WidgetGroup {
             if (hasCurrency) {
                 String priceStr = totalCost == Long.MAX_VALUE
                         ? "∞"
-                        : NekoShopConfig.formatCurrency(totalCost);
-                if (scaled) {
-                    priceStr += " ↑";
-                }
+                        : ShopUiDraw.formatCurrencyToFit(font, totalCost, "", scaled ? " ↑" : "", REQ_W - 10, 1.0F);
                 int col = enoughMoney ? ShopUiDraw.COL_GOLD : 0xFFFF7070;
                 int rowY = hasItems ? contentY : (y + 24);
                 graphics.drawString(font, font.plainSubstrByWidth(priceStr, REQ_W - 10), x + 5, rowY, col, true);
@@ -811,7 +804,8 @@ public final class TradeModalWidget extends WidgetGroup {
                     allEnough = false;
                 }
                 tip.add(req.getDisplayName().copy()
-                        .append(Component.literal(" ×" + needed + " (" + have + ")"))
+                        .append(Component.literal(" ×" + NekoShopConfig.formatNumber(needed)
+                                + " (" + NekoShopConfig.formatNumber(have) + ")"))
                         .withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.RED));
             }
             boolean hov = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + chipH;
@@ -839,7 +833,7 @@ public final class TradeModalWidget extends WidgetGroup {
             int contentY = hasCurrency ? (y + 16) : (y + 15);
 
             if (hasCurrency) {
-                String gainStr = "+" + NekoShopConfig.formatCurrency(totalGain);
+                String gainStr = ShopUiDraw.formatCurrencyToFit(font, totalGain, "+", "", GIVE_W - 10, 1.0F);
                 int rowY = hasItems ? contentY : (y + 24);
                 graphics.drawString(font, font.plainSubstrByWidth(gainStr, GIVE_W - 10), x + 5, rowY, 0xFF7CFC9A, true);
                 contentY += 12;
@@ -928,7 +922,7 @@ public final class TradeModalWidget extends WidgetGroup {
                 ShopOffer.ItemReward rew = outputs.get(j);
                 long totalCount = (long) rew.count() * quantity;
                 tip.add(rew.getDisplayStack().getHoverName().copy()
-                        .append(Component.literal(" ×" + totalCount))
+                        .append(Component.literal(" ×" + NekoShopConfig.formatNumber(totalCount)))
                         .withStyle(ChatFormatting.GOLD));
             }
             boolean hov = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + chipH;
@@ -948,7 +942,8 @@ public final class TradeModalWidget extends WidgetGroup {
             Component balLabel = Component.translatable(isTeam
                     ? "nekoshop.ui.trade_kv_team_bal"
                     : "nekoshop.ui.trade_kv_balance");
-            String balVal = NekoShopConfig.formatCurrency(host.getActiveBalance());
+            int maxBalW = Math.max(24, KV_W - 14 - Math.min(font.width(balLabel), KV_W / 2));
+            String balVal = ShopUiDraw.formatCurrencyToFit(font, host.getActiveBalance(), maxBalW, 1.0F);
             int balCol = isTeam ? ShopUiDraw.accent() : ShopUiDraw.COL_GOLD;
             ShopUiDraw.drawKeyValuePill(graphics, font, px + KV_LEFT_X, py + KV_Y, KV_W, KV_H,
                     balLabel, balVal, balCol, isTeam ? ShopUiDraw.accentWithAlpha(0x48) : 0x48FFD54F);

@@ -471,6 +471,43 @@ public final class ShopUiDraw {
     }
 
     @OnlyIn(Dist.CLIENT)
+    public static String pickFittingText(Font font, String full, String compact, int maxWidth, float preferredScale) {
+        if (compact == null || compact.isEmpty() || compact.equals(full)) {
+            return full;
+        }
+        if (font.width(full) * preferredScale <= maxWidth) {
+            return full;
+        }
+        return compact;
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    public static String formatNumberToFit(Font font, long amount, int maxWidth, float preferredScale) {
+        String full = NekoShopConfig.formatNumber(amount);
+        if (Math.abs(amount) < 1_000L || font.width(full) * preferredScale <= maxWidth) {
+            return full;
+        }
+        return NekoShopConfig.formatCompactNumber(amount);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    public static String formatCurrencyToFit(Font font, long amount, int maxWidth, float preferredScale) {
+        return formatCurrencyToFit(font, amount, "", "", maxWidth, preferredScale);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    public static String formatCurrencyToFit(Font font, long amount, String prefix, String suffix,
+                                             int maxWidth, float preferredScale) {
+        String sym = NekoShopConfig.getCurrencySymbol();
+        String symPart = (sym == null || sym.isBlank()) ? "" : " " + sym;
+        String full = prefix + NekoShopConfig.formatNumber(amount) + suffix + symPart;
+        if (Math.abs(amount) < 1_000L || font.width(full) * preferredScale <= maxWidth) {
+            return full;
+        }
+        return prefix + NekoShopConfig.formatCompactNumber(amount) + suffix + symPart;
+    }
+
+    @OnlyIn(Dist.CLIENT)
     public static FormattedCharSequence clipText(Font font, Component text, int maxWidth) {
         if (font.width(text) <= maxWidth) {
             return text.getVisualOrderText();

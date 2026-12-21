@@ -35,6 +35,7 @@ public class OfferEntryWidget extends Widget {
     private final int itemCount;
     private final Component title;
     private final String priceText;
+    private final String compactPriceText;
     private final int priceColor;
     private final ItemStack barterInputIcon;
     private final String limitHint;
@@ -57,6 +58,7 @@ public class OfferEntryWidget extends Widget {
                             int itemCount,
                             Component title,
                             String priceText,
+                            String compactPriceText,
                             int priceColor,
                             ItemStack barterInputIcon,
                             String limitHint,
@@ -77,6 +79,7 @@ public class OfferEntryWidget extends Widget {
         this.itemCount = Math.max(1, itemCount);
         this.title = title == null ? Component.empty() : title;
         this.priceText = priceText;
+        this.compactPriceText = (compactPriceText == null || compactPriceText.isEmpty()) ? priceText : compactPriceText;
         this.priceColor = priceColor;
         this.barterInputIcon = barterInputIcon.isEmpty() ? ItemStack.EMPTY : barterInputIcon.copyWithCount(1);
         this.limitHint = limitHint;
@@ -289,7 +292,8 @@ public class OfferEntryWidget extends Widget {
         if (!barterInputIcon.isEmpty()) {
             float miniScale = 0.5625F; // 9x9 icon
             float textScale = 0.82F;
-            int textW = Math.round(font.width(priceText) * textScale);
+            String shownPrice = ShopUiDraw.pickFittingText(font, priceText, compactPriceText, Math.max(12, pillW - 16), textScale);
+            int textW = Math.round(font.width(shownPrice) * textScale);
             int totalW = 9 + 3 + textW;
             int startX = pillX + (pillW - totalW) / 2;
 
@@ -300,13 +304,15 @@ public class OfferEntryWidget extends Widget {
             DrawerHelper.drawItemStack(graphics, barterInputIcon, 0, 0, -1, "");
             pose.popPose();
 
-            DrawerHelper.drawStringSized(graphics, priceText, startX + 12, pillY + 3.0F, effectivePriceColor, true, textScale, false);
+            DrawerHelper.drawStringSized(graphics, shownPrice, startX + 12, pillY + 3.0F, effectivePriceColor, true, textScale, false);
         } else if (!priceText.isEmpty()) {
-            int maxW = pillW - 6;
-            int rawW = font.width(priceText);
-            float scale = rawW > maxW ? Math.max(0.6F, (float) maxW / rawW) : 0.85F;
+            int maxW = pillW - 8;
+            float prefScale = 0.85F;
+            String shownPrice = ShopUiDraw.pickFittingText(font, priceText, compactPriceText, maxW, prefScale);
+            int rawW = font.width(shownPrice);
+            float scale = rawW * prefScale > maxW ? Math.max(0.6F, (float) maxW / rawW) : prefScale;
             float ty = pillY + (pillH - 8.0F * scale) / 2.0F;
-            DrawerHelper.drawStringSized(graphics, priceText, pillX + pillW / 2.0F, ty, effectivePriceColor, true, scale, true);
+            DrawerHelper.drawStringSized(graphics, shownPrice, pillX + pillW / 2.0F, ty, effectivePriceColor, true, scale, true);
         }
     }
 
@@ -343,7 +349,8 @@ public class OfferEntryWidget extends Widget {
         if (!barterInputIcon.isEmpty()) {
             float miniScale = 0.5F;
             float textScale = 0.78F;
-            int textW = Math.round(font.width(priceText) * textScale);
+            String shownPrice = ShopUiDraw.pickFittingText(font, priceText, compactPriceText, Math.max(10, w - 14), textScale);
+            int textW = Math.round(font.width(shownPrice) * textScale);
             int totalW = 8 + 2 + textW;
             int startX = x + (w - totalW) / 2;
             int rowY = y + h - 11;
@@ -355,12 +362,14 @@ public class OfferEntryWidget extends Widget {
             DrawerHelper.drawItemStack(graphics, barterInputIcon, 0, 0, -1, "");
             pose.popPose();
 
-            DrawerHelper.drawStringSized(graphics, priceText, startX + 10, rowY + 1, effectivePriceColor, true, textScale, false);
+            DrawerHelper.drawStringSized(graphics, shownPrice, startX + 10, rowY + 1, effectivePriceColor, true, textScale, false);
         } else if (!priceText.isEmpty()) {
-            int maxW = w - 4;
-            int rawW = font.width(priceText);
-            float scale = rawW > maxW ? Math.max(0.55F, (float) maxW / rawW) : 0.8F;
-            DrawerHelper.drawStringSized(graphics, priceText, x + w / 2.0F, y + h - 10, effectivePriceColor, true, scale, true);
+            int maxW = w - 6;
+            float prefScale = 0.8F;
+            String shownPrice = ShopUiDraw.pickFittingText(font, priceText, compactPriceText, maxW, prefScale);
+            int rawW = font.width(shownPrice);
+            float scale = rawW * prefScale > maxW ? Math.max(0.55F, (float) maxW / rawW) : prefScale;
+            DrawerHelper.drawStringSized(graphics, shownPrice, x + w / 2.0F, y + h - 10, effectivePriceColor, true, scale, true);
         }
 
         if (favorite) {
@@ -412,10 +421,12 @@ public class OfferEntryWidget extends Widget {
             rightCursor -= 5;
         }
         int effectivePriceColor = blocked ? 0xFFFF7777 : (affordable ? priceColor : dimColor(priceColor));
+        int maxListPriceW = Math.max(54, w / 3);
         if (!barterInputIcon.isEmpty()) {
-            int pw = font.width(priceText);
+            String shownPrice = ShopUiDraw.pickFittingText(font, priceText, compactPriceText, maxListPriceW, 1.0F);
+            int pw = font.width(shownPrice);
             rightCursor -= pw;
-            graphics.drawString(font, priceText, rightCursor, y + (h - 8) / 2, effectivePriceColor, true);
+            graphics.drawString(font, shownPrice, rightCursor, y + (h - 8) / 2, effectivePriceColor, true);
             rightCursor -= 11;
             float miniScale = 0.625F;
             PoseStack pose = graphics.pose();
@@ -426,9 +437,10 @@ public class OfferEntryWidget extends Widget {
             pose.popPose();
             rightCursor -= 4;
         } else if (!priceText.isEmpty()) {
-            int pw = font.width(priceText);
+            String shownPrice = ShopUiDraw.pickFittingText(font, priceText, compactPriceText, maxListPriceW, 1.0F);
+            int pw = font.width(shownPrice);
             rightCursor -= pw;
-            graphics.drawString(font, priceText, rightCursor, y + (h - 8) / 2, effectivePriceColor, true);
+            graphics.drawString(font, shownPrice, rightCursor, y + (h - 8) / 2, effectivePriceColor, true);
             rightCursor -= 5;
         }
 
