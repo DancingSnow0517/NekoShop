@@ -1,6 +1,7 @@
 package cn.dancingsnow.nekoshop.economy;
 
 import cn.dancingsnow.nekoshop.NekoShop;
+import com.google.common.math.LongMath;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -45,6 +46,27 @@ public final class GlobalShopData extends SavedData {
         return globalLimits.computeIfAbsent(key, k -> new LimitRecord());
     }
 
+    public Set<String> getLimitRecordKeys() {
+        return Set.copyOf(globalLimits.keySet());
+    }
+
+    public boolean clearLimitRecord(String key) {
+        if (key != null && globalLimits.remove(key) != null) {
+            setDirty();
+            return true;
+        }
+        return false;
+    }
+
+    public int clearAllLimitRecords() {
+        int count = globalLimits.size();
+        if (count > 0) {
+            globalLimits.clear();
+            setDirty();
+        }
+        return count;
+    }
+
     public void touch() {
         setDirty();
     }
@@ -74,12 +96,7 @@ public final class GlobalShopData extends SavedData {
             return;
         }
         long current = pendingBalances.getOrDefault(playerId, 0L);
-        long next;
-        try {
-            next = Math.addExact(current, amount);
-        } catch (ArithmeticException ex) {
-            next = Long.MAX_VALUE;
-        }
+        long next = LongMath.saturatedAdd(current, amount);
         pendingBalances.put(playerId, next);
         setDirty();
     }

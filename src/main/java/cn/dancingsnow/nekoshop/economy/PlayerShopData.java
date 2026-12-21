@@ -1,6 +1,7 @@
 package cn.dancingsnow.nekoshop.economy;
 
-import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
+import com.google.common.math.LongMath;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -31,7 +32,7 @@ public final class PlayerShopData {
             initialized = true;
             long initial = NekoShopConfig.getInitialBalance();
             if (initial > 0L) {
-                balance = Math.min(NekoShopConfig.getMaxBalance(), balance + initial);
+                balance = Math.min(NekoShopConfig.getMaxBalance(), LongMath.saturatedAdd(balance, initial));
             }
         }
     }
@@ -109,6 +110,20 @@ public final class PlayerShopData {
 
     public LimitRecord getOrCreateLimitRecord(String key) {
         return limits.computeIfAbsent(key, k -> new LimitRecord());
+    }
+
+    public Set<String> getLimitRecordKeys() {
+        return Set.copyOf(limits.keySet());
+    }
+
+    public boolean clearLimitRecord(String key) {
+        return key != null && limits.remove(key) != null;
+    }
+
+    public int clearAllLimitRecords() {
+        int count = limits.size();
+        limits.clear();
+        return count;
     }
 
     public void copyFrom(PlayerShopData other) {

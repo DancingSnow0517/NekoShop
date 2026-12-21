@@ -1,6 +1,6 @@
 package cn.dancingsnow.nekoshop.network;
 
-import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.PhysicalCoinEntry;
 import cn.dancingsnow.nekoshop.data.ShopCategory;

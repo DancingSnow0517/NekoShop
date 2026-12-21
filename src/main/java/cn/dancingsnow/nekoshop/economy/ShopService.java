@@ -1,8 +1,8 @@
 package cn.dancingsnow.nekoshop.economy;
 
-import cn.dancingsnow.nekoshop.NekoShopConfig;
-import cn.dancingsnow.nekoshop.compat.QuestBridge;
-import cn.dancingsnow.nekoshop.compat.TeamBridge;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
+import cn.dancingsnow.nekoshop.integration.ModIntegrations;
+import com.google.common.math.LongMath;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.OfferRules;
@@ -90,23 +90,23 @@ public final class ShopService {
     private ShopService() {
     }
 
-    public static long getAccountBalance(ServerPlayer player, AccountType accountType, @Nullable TeamBridge.TeamInfo teamInfo) {
+    public static long getAccountBalance(ServerPlayer player, AccountType accountType, @Nullable ModIntegrations.TeamInfo teamInfo) {
         if (accountType == AccountType.TEAM && teamInfo != null) {
-            return TeamBridge.getTeamBalance(teamInfo.teamId());
+            return ModIntegrations.getTeamBalance(teamInfo.teamId());
         }
         return PlayerShopCapability.get(player).getBalance();
     }
 
-    public static long addAccountBalance(ServerPlayer player, AccountType accountType, @Nullable TeamBridge.TeamInfo teamInfo, long amount) {
+    public static long addAccountBalance(ServerPlayer player, AccountType accountType, @Nullable ModIntegrations.TeamInfo teamInfo, long amount) {
         if (accountType == AccountType.TEAM && teamInfo != null) {
-            return TeamBridge.addTeamBalance(teamInfo.teamId(), amount);
+            return ModIntegrations.addTeamBalance(teamInfo.teamId(), amount);
         }
         return PlayerShopCapability.get(player).addBalance(amount);
     }
 
-    public static boolean subtractAccountBalance(ServerPlayer player, AccountType accountType, @Nullable TeamBridge.TeamInfo teamInfo, long amount) {
+    public static boolean subtractAccountBalance(ServerPlayer player, AccountType accountType, @Nullable ModIntegrations.TeamInfo teamInfo, long amount) {
         if (accountType == AccountType.TEAM && teamInfo != null) {
-            return TeamBridge.subtractTeamBalance(teamInfo.teamId(), amount);
+            return ModIntegrations.subtractTeamBalance(teamInfo.teamId(), amount);
         }
         return PlayerShopCapability.get(player).subtractBalance(amount);
     }
@@ -123,11 +123,11 @@ public final class ShopService {
     private static LimitRecord readLimitRecord(OfferRules.LimitScope scope,
                                                String entryKey,
                                                ServerPlayer player,
-                                               @Nullable TeamBridge.TeamInfo teamInfo) {
+                                               @Nullable ModIntegrations.TeamInfo teamInfo) {
         return switch (scope) {
             case GLOBAL -> GlobalShopData.get(player.server).getLimitRecord(entryKey);
             case TEAM -> teamInfo != null
-                    ? TeamBridge.getTeamLimitRecord(teamInfo.teamId(), entryKey)
+                    ? ModIntegrations.getTeamLimitRecord(teamInfo.teamId(), entryKey)
                     : PlayerShopCapability.get(player).getLimitRecord(entryKey);
             case PLAYER, NONE -> PlayerShopCapability.get(player).getLimitRecord(entryKey);
         };
@@ -144,7 +144,7 @@ public final class ShopService {
                                           long nowSec,
                                           long worldDayTime,
                                           ServerPlayer player,
-                                          @Nullable TeamBridge.TeamInfo teamInfo) {
+                                          @Nullable ModIntegrations.TeamInfo teamInfo) {
         switch (scope) {
             case GLOBAL -> {
                 GlobalShopData globalData = GlobalShopData.get(player.server);
@@ -159,7 +159,7 @@ public final class ShopService {
             }
             case TEAM -> {
                 if (teamInfo != null) {
-                    LimitRecord rec = TeamBridge.getTeamLimitRecord(teamInfo.teamId(), entryKey);
+                    LimitRecord rec = ModIntegrations.getTeamLimitRecord(teamInfo.teamId(), entryKey);
                     if (rec == null) {
                         rec = new LimitRecord();
                     }
@@ -169,7 +169,7 @@ public final class ShopService {
                         rec.setUsedCount(rec.getUsedCount() + quantity);
                     }
                     rec.setLastUsedEpochSec(nowSec);
-                    TeamBridge.saveTeamLimitRecord(teamInfo.teamId(), entryKey, rec);
+                    ModIntegrations.saveTeamLimitRecord(teamInfo.teamId(), entryKey, rec);
                 } else {
                     LimitRecord rec = PlayerShopCapability.get(player).getOrCreateLimitRecord(entryKey);
                     refreshRecordWindowForWrite(resetPolicy, resetIntervalSeconds, alignFixedResetWindow,
@@ -195,7 +195,7 @@ public final class ShopService {
     public static OfferRuntimeState evaluateOfferState(ServerPlayer player,
                                                        ShopOffer offer,
                                                        AccountType activeAccount,
-                                                       @Nullable TeamBridge.TeamInfo teamInfo) {
+                                                       @Nullable ModIntegrations.TeamInfo teamInfo) {
         MinecraftServer server = player.server;
         PlayerShopData playerData = PlayerShopCapability.get(player);
         OfferRules rules = offer.rules();
@@ -215,7 +215,7 @@ public final class ShopService {
             }
         }
         if (lockKey.isEmpty() && rules.requiredFtbQuest() != null) {
-            if (!QuestBridge.isQuestCompleted(player, rules.requiredFtbQuest())) {
+            if (!ModIntegrations.isQuestCompleted(player, rules.requiredFtbQuest())) {
                 lockKey = "nekoshop.lock.ftb_quest";
             }
         }
@@ -515,8 +515,8 @@ public final class ShopService {
         MinecraftServer server = player.server;
         PlayerShopCapability.get(player).ensureInitialBalance();
 
-        Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
-        TeamBridge.TeamInfo teamInfo = optTeam.orElse(null);
+        Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(player);
+        ModIntegrations.TeamInfo teamInfo = optTeam.orElse(null);
 
         OfferRuntimeState state = evaluateOfferState(player, offer, accountType, teamInfo);
         if (!state.unlocked()) {
@@ -607,12 +607,10 @@ public final class ShopService {
             }
         }
         if (offer.currencyOutput() > 0L) {
-            long rewardAmount;
-            try {
-                rewardAmount = Math.multiplyExact(offer.currencyOutput(), (long) quantity);
-            } catch (ArithmeticException ex) {
-                rewardAmount = NekoShopConfig.getMaxBalance();
-            }
+            long rewardAmount = Math.min(
+                    NekoShopConfig.getMaxBalance(),
+                    LongMath.saturatedMultiply(offer.currencyOutput(), quantity)
+            );
             addAccountBalance(player, accountType, teamInfo, rewardAmount);
         }
         for (ItemStack rewardStack : rewardStacks) {
@@ -660,9 +658,9 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.withdraw_disabled"));
         }
 
-        TeamBridge.TeamInfo teamInfo = null;
+        ModIntegrations.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
-            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(player);
             if (optTeam.isEmpty()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
             }
@@ -716,9 +714,9 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.withdraw_disabled"));
         }
 
-        TeamBridge.TeamInfo teamInfo = null;
+        ModIntegrations.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
-            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(player);
             if (optTeam.isEmpty()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
             }
@@ -771,7 +769,7 @@ public final class ShopService {
         AccountType preferred = PlayerShopCapability.get(player).getPreferredAccount();
         if (preferred == AccountType.TEAM
                 && NekoShopConfig.ENABLE_TEAM_ACCOUNT.get()
-                && TeamBridge.getTeamInfo(player).isPresent()) {
+                && ModIntegrations.getTeamInfo(player).isPresent()) {
             return AccountType.TEAM;
         }
         return AccountType.PERSONAL;
@@ -786,9 +784,9 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.not_a_coin"));
         }
 
-        TeamBridge.TeamInfo teamInfo = null;
+        ModIntegrations.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
-            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(player);
             if (optTeam.isEmpty()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
             }
@@ -813,9 +811,9 @@ public final class ShopService {
     }
 
     public static ActionResult depositAllFromInventory(ServerPlayer player, AccountType accountType) {
-        TeamBridge.TeamInfo teamInfo = null;
+        ModIntegrations.TeamInfo teamInfo = null;
         if (accountType == AccountType.TEAM) {
-            Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+            Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(player);
             if (optTeam.isEmpty()) {
                 return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
             }
@@ -863,11 +861,11 @@ public final class ShopService {
         if (amount <= 0L) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.invalid_amount"));
         }
-        Optional<TeamBridge.TeamInfo> optTeam = TeamBridge.getTeamInfo(player);
+        Optional<ModIntegrations.TeamInfo> optTeam = ModIntegrations.getTeamInfo(player);
         if (optTeam.isEmpty()) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.no_team"));
         }
-        TeamBridge.TeamInfo team = optTeam.get();
+        ModIntegrations.TeamInfo team = optTeam.get();
         if (!personalToTeam && !team.canWithdraw()) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.team_withdraw_denied"));
         }
@@ -875,22 +873,23 @@ public final class ShopService {
         PlayerShopData playerData = PlayerShopCapability.get(player);
         playerData.ensureInitialBalance();
 
-        long fromBalance = personalToTeam ? playerData.getBalance() : TeamBridge.getTeamBalance(team.teamId());
-        long toBalance = personalToTeam ? TeamBridge.getTeamBalance(team.teamId()) : playerData.getBalance();
+        long fromBalance = personalToTeam ? playerData.getBalance() : ModIntegrations.getTeamBalance(team.teamId());
+        long toBalance = personalToTeam ? ModIntegrations.getTeamBalance(team.teamId()) : playerData.getBalance();
 
         if (fromBalance < amount) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
                     NekoShopConfig.formatCurrency(amount)));
         }
-        if (toBalance + amount > NekoShopConfig.getMaxBalance()) {
+        long maxBalance = NekoShopConfig.getMaxBalance();
+        if (toBalance >= maxBalance || amount > maxBalance - toBalance) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
         }
 
         if (personalToTeam) {
             playerData.subtractBalance(amount);
-            TeamBridge.addTeamBalance(team.teamId(), amount);
+            ModIntegrations.addTeamBalance(team.teamId(), amount);
         } else {
-            TeamBridge.subtractTeamBalance(team.teamId(), amount);
+            ModIntegrations.subtractTeamBalance(team.teamId(), amount);
             playerData.addBalance(amount);
         }
         return ActionResult.ok(Component.translatable(

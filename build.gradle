@@ -234,9 +234,15 @@ var createRunDirectories = tasks.register("createRunDirectories") {
         runDirs.each { it.mkdirs() }
     }
 }
+// Ensure dev-only resources (e.g. packs/dev_examples) are always copied to build/resources/dev
+// when building/running from IDE (whose run configs target NekoShop.main), without bundling into the release jar.
+tasks.named('processResources') {
+    dependsOn tasks.named('processDevResources')
+}
 // To avoid having to run "generateModMetadata" manually, make it run on every project reload
 legacyForge.ideSyncTask generateModMetadata
 legacyForge.ideSyncTask createRunDirectories
+legacyForge.ideSyncTask tasks.named('processDevResources')
 
 // Example configuration to allow publishing using the maven-publish plugin
 publishing {

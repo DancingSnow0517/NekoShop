@@ -53,7 +53,7 @@ When **JEI** (`15.2+`) is installed on the client:
 - **Recipe Lookup (`R`)**: Press `R` on any item to see all NekoShop **Buy**, **Barter**, and **Mixed** offers that grant it.
 - **Usage Lookup (`U`)**: Press `U` on any item (including items matching tag requirements like `#minecraft:logs`) to see all **Sell**, **Barter**, and **Mixed** offers that accept it.
 - **Catalysts**: Pressing `U` on the **NekoShop Terminal** or any **Physical Coin** (built-in or KubeJS `'nekoshop:coin'`) opens the full NekoShop recipe category.
-- **Live Hot-Reload Sync**: Running `/reload` or `/kubejs reload server_scripts` automatically refreshes JEI's NekoShop recipes via `JeiBridge` without restarting the client.
+- **Live Hot-Reload Sync**: Running `/reload` or `/kubejs reload server_scripts` automatically refreshes JEI's NekoShop recipes via `ModIntegrations` without restarting the client.
 - **Rich Rule Tooltips**: Displays trade type badges, currency cost/reward pills, shared offer group stripes, cooldowns, quotas, price scaling, and unlock hints on hover. Offers marked `hide_when_locked: true` are automatically omitted from JEI.
 
 ---
@@ -65,8 +65,8 @@ When **JEI** (`15.2+`) is installed on the client:
 | Section & Key | Default | Description |
 | :--- | :--- | :--- |
 | `currency.symbol` | `"NC"` | Currency unit suffix displayed after amounts |
-| `currency.initialBalance` | `100` | Starting balance granted once to new players |
-| `currency.maxBalance` | `1000000000` | Maximum balance cap per personal/team account |
+| `currency.initialBalance` | `0` | Starting balance granted once to new players |
+| `currency.maxBalance` | `9223372036854775807` | Maximum balance cap per personal/team account |
 | `currency.withdrawTaxRate` | `0.0` | Tax rate (`0.0`–`0.95`) applied when withdrawing virtual balance into physical coins |
 | `currency.depositTaxRate` | `0.0` | Tax rate (`0.0`–`0.95`) deducted when depositing physical coins into virtual balance |
 | `team.enableTeamAccount` | `true` | Enable/disable FTB Teams shared accounts server-wide |

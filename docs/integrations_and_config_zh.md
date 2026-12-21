@@ -53,7 +53,7 @@
 - **查合成/获取（`R` 键）**：对任意物品按 `R` 即可查看商店中所有可**购买**、**以物易物**或**混合兑换**获得该物品的条目。
 - **查用途/出售（`U` 键）**：对任意物品（含标签匹配物品，如 `#minecraft:logs` 下的任意原木）按 `U` 即可查看商店中所有可**出售**、**以物易物**或**混合消耗**该物品的条目。
 - **催化入口**：对 **便携商店终端** 或任意 **实体货币**（含内置猫币与 KubeJS `'nekoshop:coin'` 注册的货币）按 `U`，可直接打开 NekoShop 商店全条目列表。
-- **热重载实时同步**：执行 `/reload` 或 `/kubejs reload server_scripts` 后，客户端会自动通过 `JeiBridge` 刷新 JEI 中的商店条目，无需重启游戏。
+- **热重载实时同步**：执行 `/reload` 或 `/kubejs reload server_scripts` 后，客户端会自动通过 `ModIntegrations` 刷新 JEI 中的商店条目，无需重启游戏。
 - **完整规则展示**：界面显示交易类型标签、货币消耗/收益、商品组高亮条与限购/冷却/涨价/解锁提示；标记了 `hide_when_locked: true` 的隐藏商品会自动从 JEI 中排除。
 
 ---
@@ -65,8 +65,8 @@
 | 配置项 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `currency.symbol` | `"NC"` | 货币金额后显示的单位符号 |
-| `currency.initialBalance` | `100` | 新玩家首次进入存档发放的初始个人余额 |
-| `currency.maxBalance` | `1000000000` | 单个个人/团队账户允许的最高余额上限 |
+| `currency.initialBalance` | `0` | 新玩家首次进入存档发放的初始个人余额 |
+| `currency.maxBalance` | `9223372036854775807` | 单个个人/团队账户允许的最高余额上限 |
 | `currency.withdrawTaxRate` | `0.0` | 虚拟余额取出为实体货币时的税率（`0.0`–`0.95`） |
 | `currency.depositTaxRate` | `0.0` | 实体货币存入虚拟余额时扣除的税率（`0.0`–`0.95`） |
 | `team.enableTeamAccount` | `true` | 是否在服务端启用 FTB Teams 团队共享账户功能 |

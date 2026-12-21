@@ -1,7 +1,7 @@
 package cn.dancingsnow.nekoshop.economy;
 
 import cn.dancingsnow.nekoshop.NekoShop;
-import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.data.ShopOffer;
 import net.minecraft.ChatFormatting;

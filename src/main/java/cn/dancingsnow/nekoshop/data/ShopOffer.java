@@ -1,6 +1,6 @@
 package cn.dancingsnow.nekoshop.data;
 
-import cn.dancingsnow.nekoshop.NekoShopConfig;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import cn.dancingsnow.nekoshop.registry.ModItems;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;

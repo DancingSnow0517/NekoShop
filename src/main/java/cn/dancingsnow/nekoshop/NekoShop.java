@@ -1,13 +1,15 @@
 package cn.dancingsnow.nekoshop;
 
+import cn.dancingsnow.nekoshop.client.ShopClientEvents;
 import cn.dancingsnow.nekoshop.client.ShopTerminalClientExtensions;
-import cn.dancingsnow.nekoshop.compat.QuestBridge;
-import cn.dancingsnow.nekoshop.compat.TeamBridge;
-import cn.dancingsnow.nekoshop.compat.ftblibrary.FtbLibraryClientCompat;
+import cn.dancingsnow.nekoshop.command.NekoShopCommands;
+import cn.dancingsnow.nekoshop.config.NekoShopConfig;
+import cn.dancingsnow.nekoshop.integration.ModIntegrations;
 import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
 import cn.dancingsnow.nekoshop.network.ClientboundSyncShopDataPacket;
+import cn.dancingsnow.nekoshop.registry.ModArgumentTypes;
 import cn.dancingsnow.nekoshop.registry.ModCreativeTabs;
 import cn.dancingsnow.nekoshop.registry.ModItems;
 import cn.dancingsnow.nekoshop.ui.ShopUIFactory;
@@ -22,6 +24,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.AddPackFindersEvent;
 import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.event.OnDatapackSyncEvent;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.DistExecutor;
@@ -49,35 +52,37 @@ public class NekoShop {
         context.registerConfig(ModConfig.Type.CLIENT, NekoShopConfig.CLIENT_SPEC);
         ModItems.register(modBus);
         ModCreativeTabs.register(modBus);
+        ModArgumentTypes.register(modBus);
 
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(this::onClientSetup);
         modBus.addListener(this::onAddPackFinders);
         modBus.addListener(PlayerShopCapability::onRegisterCapabilities);
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ShopClientEvents.registerModBus(modBus));
 
         MinecraftForge.EVENT_BUS.addGenericListener(Entity.class, PlayerShopCapability::onAttachCapabilities);
         MinecraftForge.EVENT_BUS.addListener(PlayerShopCapability::onPlayerClone);
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
+        MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onDatapackSync);
         MinecraftForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
 
-        TeamBridge.init();
+        ModIntegrations.initEarly();
     }
 
     private void onCommonSetup(FMLCommonSetupEvent event) {
         event.enqueueWork(() -> {
             NekoShopNetwork.register();
             ShopUIFactory.register();
-            QuestBridge.init();
+            ModIntegrations.initCommon();
         });
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
             ShopTerminalClientExtensions.registerClientEvents();
-            if (ModList.get().isLoaded("ftblibrary")) {
-                FtbLibraryClientCompat.init();
-            }
+            ShopClientEvents.registerForgeBus();
+            ModIntegrations.initClient();
         }));
     }
 
@@ -118,6 +123,10 @@ public class NekoShop {
 
     private void onAddReloadListeners(AddReloadListenerEvent event) {
         event.addListener(ShopDataManager.get());
+    }
+
+    private void onRegisterCommands(RegisterCommandsEvent event) {
+        NekoShopCommands.register(event.getDispatcher());
     }
 
     private void onDatapackSync(OnDatapackSyncEvent event) {

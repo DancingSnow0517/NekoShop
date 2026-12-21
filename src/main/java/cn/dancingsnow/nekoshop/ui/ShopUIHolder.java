@@ -13,8 +13,11 @@ public final class ShopUIHolder implements IUIHolder {
 
     @Override
     public ModularUI createUI(Player entityPlayer) {
-        ModularUI ui = new ModularUI(ShopRootWidget.GUI_WIDTH, ShopRootWidget.GUI_HEIGHT, this, entityPlayer);
-        ui.widget(new ShopRootWidget(entityPlayer));
+        int[] dims = ShopRootWidget.resolvePreferredDimensions(remote);
+        int width = dims[0];
+        int height = dims[1];
+        ModularUI ui = new ModularUI(width, height, this, entityPlayer);
+        ui.widget(new ShopRootWidget(entityPlayer, width, height));
         return ui;
     }
 
