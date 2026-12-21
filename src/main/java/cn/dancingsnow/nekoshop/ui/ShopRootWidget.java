@@ -542,7 +542,7 @@ public class ShopRootWidget extends WidgetGroup {
         smartWithdrawField.setClientSideWidget();
         smartWithdrawField.setBordered(false);
         smartWithdrawField.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
-        smartWithdrawField.setNumbersOnly(1L, 1_000_000_000L);
+        smartWithdrawField.setNumbersOnly(1L, Long.MAX_VALUE);
         withdrawModalPanel.addWidget(smartWithdrawField);
 
         transferField = new TextFieldWidget(12, 172, 68, 10,
@@ -557,7 +557,7 @@ public class ShopRootWidget extends WidgetGroup {
         transferField.setClientSideWidget();
         transferField.setBordered(false);
         transferField.setTextColor(ShopUiDraw.COL_TEXT_MAIN);
-        transferField.setNumbersOnly(1L, 1_000_000_000L);
+        transferField.setNumbersOnly(1L, Long.MAX_VALUE);
         withdrawModalPanel.addWidget(transferField);
     }
 

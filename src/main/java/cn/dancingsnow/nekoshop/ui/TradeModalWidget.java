@@ -10,6 +10,7 @@ import cn.dancingsnow.nekoshop.data.ShopOffer;
 import cn.dancingsnow.nekoshop.data.ShopTextUtil;
 import cn.dancingsnow.nekoshop.economy.AccountType;
 import cn.dancingsnow.nekoshop.economy.ShopService;
+import com.google.common.math.LongMath;
 import com.lowdragmc.lowdraglib.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib.gui.widget.TextFieldWidget;
 import com.lowdragmc.lowdraglib.gui.widget.WidgetGroup;
@@ -306,11 +307,7 @@ public final class TradeModalWidget extends WidgetGroup {
         if (offer.currencyOutput() <= 0L) {
             return 0L;
         }
-        try {
-            return Math.multiplyExact(offer.currencyOutput(), (long) qty);
-        } catch (ArithmeticException ex) {
-            return NekoShopConfig.getMaxBalance();
-        }
+        return Math.min(NekoShopConfig.getMaxBalance(), LongMath.saturatedMultiply(offer.currencyOutput(), qty));
     }
 
     @Nullable

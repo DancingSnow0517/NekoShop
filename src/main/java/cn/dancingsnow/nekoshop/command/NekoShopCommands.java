@@ -296,7 +296,9 @@ public final class NekoShopCommands {
                     NekoShopConfig.formatCurrency(amount)));
             return 0;
         }
-        if (target.getBalance() > NekoShopConfig.getMaxBalance() - amount) {
+        long maxBalance = NekoShopConfig.getMaxBalance();
+        long targetBalance = target.getBalance();
+        if (targetBalance >= maxBalance || amount > maxBalance - targetBalance) {
             source.sendFailure(Component.translatable("nekoshop.msg.balance_maxed"));
             return 0;
         }

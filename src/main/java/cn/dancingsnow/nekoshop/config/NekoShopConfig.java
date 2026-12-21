@@ -77,10 +77,10 @@ public final class NekoShopConfig {
                 .define("symbol", "NC");
         INITIAL_BALANCE = builder
                 .comment("Initial virtual currency balance granted to new players.")
-                .defineInRange("initialBalance", 100L, 0L, Long.MAX_VALUE / 4);
+                .defineInRange("initialBalance", 0L, 0L, Long.MAX_VALUE);
         MAX_BALANCE = builder
                 .comment("Maximum virtual currency balance per account.")
-                .defineInRange("maxBalance", 1_000_000_000L, 1L, Long.MAX_VALUE / 4);
+                .defineInRange("maxBalance", Long.MAX_VALUE, 1L, Long.MAX_VALUE);
         WITHDRAW_TAX_RATE = builder
                 .comment("Tax rate (0.0 to 0.95) charged when withdrawing virtual currency to physical coins.")
                 .defineInRange("withdrawTaxRate", 0.0, 0.0, 0.95);
@@ -172,7 +172,7 @@ public final class NekoShopConfig {
         if (abs < 1_000L) {
             return String.valueOf(amount);
         }
-        String[] suffixes = {"K", "M", "B", "T", "Q"};
+        String[] suffixes = {"K", "M", "B", "T", "Q", "E"};
         double value = abs / 1000.0;
         int idx = 0;
         while (idx < suffixes.length - 1) {
@@ -210,11 +210,11 @@ public final class NekoShopConfig {
     }
 
     public static long getInitialBalance() {
-        return SERVER_SPEC.isLoaded() ? INITIAL_BALANCE.get() : 100L;
+        return SERVER_SPEC.isLoaded() ? INITIAL_BALANCE.get() : 0L;
     }
 
     public static long getMaxBalance() {
-        return SERVER_SPEC.isLoaded() ? MAX_BALANCE.get() : 1_000_000_000L;
+        return SERVER_SPEC.isLoaded() ? MAX_BALANCE.get() : Long.MAX_VALUE;
     }
 
     public static double getWithdrawTaxRate() {

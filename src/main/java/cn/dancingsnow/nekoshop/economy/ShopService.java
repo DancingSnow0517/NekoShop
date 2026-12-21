@@ -2,6 +2,7 @@ package cn.dancingsnow.nekoshop.economy;
 
 import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import cn.dancingsnow.nekoshop.integration.ModIntegrations;
+import com.google.common.math.LongMath;
 import cn.dancingsnow.nekoshop.data.ItemRequirement;
 import cn.dancingsnow.nekoshop.data.OfferGroup;
 import cn.dancingsnow.nekoshop.data.OfferRules;
@@ -606,12 +607,10 @@ public final class ShopService {
             }
         }
         if (offer.currencyOutput() > 0L) {
-            long rewardAmount;
-            try {
-                rewardAmount = Math.multiplyExact(offer.currencyOutput(), (long) quantity);
-            } catch (ArithmeticException ex) {
-                rewardAmount = NekoShopConfig.getMaxBalance();
-            }
+            long rewardAmount = Math.min(
+                    NekoShopConfig.getMaxBalance(),
+                    LongMath.saturatedMultiply(offer.currencyOutput(), quantity)
+            );
             addAccountBalance(player, accountType, teamInfo, rewardAmount);
         }
         for (ItemStack rewardStack : rewardStacks) {
@@ -881,7 +880,8 @@ public final class ShopService {
             return ActionResult.fail(Component.translatable("nekoshop.msg.insufficient_balance",
                     NekoShopConfig.formatCurrency(amount)));
         }
-        if (toBalance + amount > NekoShopConfig.getMaxBalance()) {
+        long maxBalance = NekoShopConfig.getMaxBalance();
+        if (toBalance >= maxBalance || amount > maxBalance - toBalance) {
             return ActionResult.fail(Component.translatable("nekoshop.msg.balance_maxed"));
         }
 

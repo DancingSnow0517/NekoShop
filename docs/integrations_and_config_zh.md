@@ -65,8 +65,8 @@
 | 配置项 | 默认值 | 说明 |
 | :--- | :--- | :--- |
 | `currency.symbol` | `"NC"` | 货币金额后显示的单位符号 |
-| `currency.initialBalance` | `100` | 新玩家首次进入存档发放的初始个人余额 |
-| `currency.maxBalance` | `1000000000` | 单个个人/团队账户允许的最高余额上限 |
+| `currency.initialBalance` | `0` | 新玩家首次进入存档发放的初始个人余额 |
+| `currency.maxBalance` | `9223372036854775807` | 单个个人/团队账户允许的最高余额上限 |
 | `currency.withdrawTaxRate` | `0.0` | 虚拟余额取出为实体货币时的税率（`0.0`–`0.95`） |
 | `currency.depositTaxRate` | `0.0` | 实体货币存入虚拟余额时扣除的税率（`0.0`–`0.95`） |
 | `team.enableTeamAccount` | `true` | 是否在服务端启用 FTB Teams 团队共享账户功能 |

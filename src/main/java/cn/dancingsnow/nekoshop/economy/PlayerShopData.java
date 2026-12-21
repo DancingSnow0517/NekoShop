@@ -1,6 +1,7 @@
 package cn.dancingsnow.nekoshop.economy;
 
 import cn.dancingsnow.nekoshop.config.NekoShopConfig;
+import com.google.common.math.LongMath;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -31,7 +32,7 @@ public final class PlayerShopData {
             initialized = true;
             long initial = NekoShopConfig.getInitialBalance();
             if (initial > 0L) {
-                balance = Math.min(NekoShopConfig.getMaxBalance(), balance + initial);
+                balance = Math.min(NekoShopConfig.getMaxBalance(), LongMath.saturatedAdd(balance, initial));
             }
         }
     }
