@@ -45,6 +45,12 @@ public class CategoryEntryWidget extends Widget {
         return isActive() && (parent == null || parent.isActive());
     }
 
+    private boolean isHoveredInBounds(double mouseX, double mouseY) {
+        return isEffectivelyActive()
+                && isMouseOverElement(mouseX, mouseY)
+                && (parent == null || parent.isMouseOverElement(mouseX, mouseY));
+    }
+
     @Override
     @OnlyIn(Dist.CLIENT)
     public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
@@ -52,7 +58,7 @@ public class CategoryEntryWidget extends Widget {
         int y = getPositionY();
         int w = getSizeWidth();
         int h = getSizeHeight();
-        boolean hovered = isEffectivelyActive() && isMouseOverElement(mouseX, mouseY);
+        boolean hovered = isHoveredInBounds(mouseX, mouseY);
 
         int bg = selected ? ShopUiDraw.catSelectedBg() : (hovered ? ShopUiDraw.catHoverBg() : ShopUiDraw.catNormalBg());
         int border = selected ? ShopUiDraw.accentWithAlpha(0xBF) : (hovered ? BORDER_HOVER : BORDER_NORMAL);
@@ -86,7 +92,7 @@ public class CategoryEntryWidget extends Widget {
     @OnlyIn(Dist.CLIENT)
     public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
         super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
-        if (isEffectivelyActive() && isMouseOverElement(mouseX, mouseY) && !tooltips.isEmpty()
+        if (isHoveredInBounds(mouseX, mouseY) && !tooltips.isEmpty()
                 && gui != null && gui.getModularUIGui() != null) {
             gui.getModularUIGui().setHoverTooltip(tooltips, ItemStack.EMPTY, null, null);
         }
@@ -95,7 +101,7 @@ public class CategoryEntryWidget extends Widget {
     @Override
     @OnlyIn(Dist.CLIENT)
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (isEffectivelyActive() && button == 0 && isMouseOverElement(mouseX, mouseY)) {
+        if (button == 0 && isHoveredInBounds(mouseX, mouseY)) {
             playButtonClickSound();
             onClick.run();
             return true;

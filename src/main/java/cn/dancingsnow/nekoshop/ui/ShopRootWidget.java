@@ -259,7 +259,7 @@ public class ShopRootWidget extends WidgetGroup {
         ));
         addWidget(catFrame);
 
-        categoryListWidget = new DraggableScrollableWidgetGroup(8, 9, 80, catFrameH - 6);
+        categoryListWidget = new ClippedScrollWidgetGroup(8, 9, 80, catFrameH - 6);
         categoryListWidget.setClientSideWidget();
         categoryListWidget.setYScrollBarWidth(4);
         categoryListWidget.setYBarStyle(
@@ -414,7 +414,7 @@ public class ShopRootWidget extends WidgetGroup {
         viewModeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
         addWidget(viewModeBtn);
 
-        offerListWidget = new DraggableScrollableWidgetGroup(98, 31, offerListW, offerListH);
+        offerListWidget = new ClippedScrollWidgetGroup(98, 31, offerListW, offerListH);
         offerListWidget.setClientSideWidget();
         offerListWidget.setYScrollBarWidth(4);
         offerListWidget.setYBarStyle(
@@ -1799,7 +1799,7 @@ public class ShopRootWidget extends WidgetGroup {
         coinGridFrame.setBackground(ShopUiDraw.roundPanel(ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rCard()));
         withdrawModalContent.addWidget(coinGridFrame);
 
-        DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(10, 80, 236, 46);
+        DraggableScrollableWidgetGroup coinGrid = new ClippedScrollWidgetGroup(10, 80, 236, 46);
         coinGrid.setClientSideWidget();
         coinGrid.setYScrollBarWidth(4);
         coinGrid.setYBarStyle(
@@ -2619,6 +2619,44 @@ public class ShopRootWidget extends WidgetGroup {
 
     private static String formatDuration(long totalSeconds) {
         return ShopUiDraw.formatDuration(totalSeconds);
+    }
+
+    /**
+     * Scrollable container that rejects pointer events and tooltips outside its visible viewport,
+     * preventing scrolled-off children from intercepting clicks on adjacent header/footer buttons.
+     */
+    private static final class ClippedScrollWidgetGroup extends DraggableScrollableWidgetGroup {
+        ClippedScrollWidgetGroup(int x, int y, int width, int height) {
+            super(x, y, width, height);
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void drawInBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+            if (isMouseOverElement(mouseX, mouseY)) {
+                super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
+            } else {
+                super.drawInBackground(graphics, Integer.MIN_VALUE, Integer.MIN_VALUE, partialTicks);
+            }
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+            if (!isMouseOverElement(mouseX, mouseY)) {
+                return;
+            }
+            super.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+        }
+
+        @Override
+        @OnlyIn(Dist.CLIENT)
+        public boolean mouseClicked(double mouseX, double mouseY, int button) {
+            if (!isMouseOverElement(mouseX, mouseY)) {
+                return false;
+            }
+            return super.mouseClicked(mouseX, mouseY, button);
+        }
     }
 
     /**
