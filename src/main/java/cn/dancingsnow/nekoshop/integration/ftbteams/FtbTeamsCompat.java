@@ -23,6 +23,8 @@ import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -173,6 +175,85 @@ public final class FtbTeamsCompat implements ModIntegrations.TeamProvider {
     }
 
     @Override
+    public Set<UUID> getTeamMemberIds(UUID teamId) {
+        try {
+            Team team = findPartyTeam(teamId);
+            if (team == null) {
+                return Set.of();
+            }
+            Set<UUID> members = team.getMembers();
+            return members == null || members.isEmpty() ? Set.of() : Set.copyOf(members);
+        } catch (Throwable t) {
+            LOGGER.error("Error querying FTB Teams members for team {}", teamId, t);
+            return Set.of();
+        }
+    }
+
+    @Override
+    public List<ModIntegrations.TeamEntry> getAllPartyTeams() {
+        try {
+            if (!FTBTeamsAPI.api().isManagerLoaded()) {
+                return List.of();
+            }
+            List<ModIntegrations.TeamEntry> result = new ArrayList<>();
+            for (Team team : FTBTeamsAPI.api().getManager().getTeams()) {
+                if (team != null && team.isPartyTeam()) {
+                    result.add(toTeamEntry(team));
+                }
+            }
+            return result;
+        } catch (Throwable t) {
+            LOGGER.error("Error listing FTB Teams party teams", t);
+            return List.of();
+        }
+    }
+
+    @Override
+    public List<ModIntegrations.TeamEntry> findPartyTeams(String query) {
+        try {
+            if (!FTBTeamsAPI.api().isManagerLoaded() || query == null || query.isBlank()) {
+                return List.of();
+            }
+            String trimmed = query.trim();
+            try {
+                UUID uuid = UUID.fromString(trimmed);
+                Team byId = findPartyTeam(uuid);
+                if (byId != null) {
+                    return List.of(toTeamEntry(byId));
+                }
+            } catch (IllegalArgumentException ignored) {
+            }
+
+            List<ModIntegrations.TeamEntry> displayMatches = new ArrayList<>();
+            for (Team team : FTBTeamsAPI.api().getManager().getTeams()) {
+                if (team == null || !team.isPartyTeam()) {
+                    continue;
+                }
+                ModIntegrations.TeamEntry entry = toTeamEntry(team);
+                if (entry.shortName().equalsIgnoreCase(trimmed)) {
+                    return List.of(entry);
+                }
+                if (entry.displayName().equalsIgnoreCase(trimmed)) {
+                    displayMatches.add(entry);
+                }
+            }
+            return displayMatches;
+        } catch (Throwable t) {
+            LOGGER.error("Error finding FTB Teams party team for query '{}'", query, t);
+            return List.of();
+        }
+    }
+
+    private static ModIntegrations.TeamEntry toTeamEntry(Team team) {
+        String shortName = team.getShortName();
+        String displayName = team.getName().getString();
+        if (displayName == null || displayName.isBlank()) {
+            displayName = shortName;
+        }
+        return new ModIntegrations.TeamEntry(team.getTeamId(), shortName, displayName);
+    }
+
+    @Override
     public long getTeamBalance(UUID teamId) {
         Team team = findPartyTeam(teamId);
         if (team == null) {
@@ -228,6 +309,22 @@ public final class FtbTeamsCompat implements ModIntegrations.TeamProvider {
         return true;
     }
 
+    @Override
+    public boolean setTeamBalance(UUID teamId, long amount) {
+        if (amount < 0L) {
+            return false;
+        }
+        Team team = findPartyTeam(teamId);
+        if (team == null) {
+            return false;
+        }
+        CompoundTag shopTag = getOrCreateShopTag(team);
+        long clamped = Math.min(amount, NekoShopConfig.getMaxBalance());
+        shopTag.putLong(KEY_BALANCE, clamped);
+        team.markDirty();
+        return true;
+    }
+
     @Nullable
     @Override
     public LimitRecord getTeamLimitRecord(UUID teamId, String key) {
@@ -262,5 +359,68 @@ public final class FtbTeamsCompat implements ModIntegrations.TeamProvider {
         }
         limitsTag.put(key, record.save());
         team.markDirty();
+    }
+
+    @Override
+    public boolean clearTeamLimitRecord(UUID teamId, String key) {
+        Team team = findPartyTeam(teamId);
+        if (team == null) {
+            return false;
+        }
+        CompoundTag extra = team.getExtraData();
+        if (!extra.contains(EXTRA_ROOT_KEY, Tag.TAG_COMPOUND)) {
+            return false;
+        }
+        CompoundTag shopTag = extra.getCompound(EXTRA_ROOT_KEY);
+        if (!shopTag.contains(KEY_LIMITS, Tag.TAG_COMPOUND)) {
+            return false;
+        }
+        CompoundTag limitsTag = shopTag.getCompound(KEY_LIMITS);
+        if (!limitsTag.contains(key)) {
+            return false;
+        }
+        limitsTag.remove(key);
+        team.markDirty();
+        return true;
+    }
+
+    @Override
+    public int clearAllTeamLimitRecords(UUID teamId) {
+        Team team = findPartyTeam(teamId);
+        if (team == null) {
+            return 0;
+        }
+        CompoundTag extra = team.getExtraData();
+        if (!extra.contains(EXTRA_ROOT_KEY, Tag.TAG_COMPOUND)) {
+            return 0;
+        }
+        CompoundTag shopTag = extra.getCompound(EXTRA_ROOT_KEY);
+        if (!shopTag.contains(KEY_LIMITS, Tag.TAG_COMPOUND)) {
+            return 0;
+        }
+        CompoundTag limitsTag = shopTag.getCompound(KEY_LIMITS);
+        int count = limitsTag.getAllKeys().size();
+        if (count > 0) {
+            shopTag.put(KEY_LIMITS, new CompoundTag());
+            team.markDirty();
+        }
+        return count;
+    }
+
+    @Override
+    public Set<String> getTeamLimitKeys(UUID teamId) {
+        Team team = findPartyTeam(teamId);
+        if (team == null) {
+            return Set.of();
+        }
+        CompoundTag extra = team.getExtraData();
+        if (!extra.contains(EXTRA_ROOT_KEY, Tag.TAG_COMPOUND)) {
+            return Set.of();
+        }
+        CompoundTag shopTag = extra.getCompound(EXTRA_ROOT_KEY);
+        if (!shopTag.contains(KEY_LIMITS, Tag.TAG_COMPOUND)) {
+            return Set.of();
+        }
+        return Set.copyOf(shopTag.getCompound(KEY_LIMITS).getAllKeys());
     }
 }

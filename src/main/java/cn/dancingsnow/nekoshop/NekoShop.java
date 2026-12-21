@@ -9,6 +9,7 @@ import cn.dancingsnow.nekoshop.data.ShopDataManager;
 import cn.dancingsnow.nekoshop.economy.PlayerShopCapability;
 import cn.dancingsnow.nekoshop.network.NekoShopNetwork;
 import cn.dancingsnow.nekoshop.network.ClientboundSyncShopDataPacket;
+import cn.dancingsnow.nekoshop.registry.ModArgumentTypes;
 import cn.dancingsnow.nekoshop.registry.ModCreativeTabs;
 import cn.dancingsnow.nekoshop.registry.ModItems;
 import cn.dancingsnow.nekoshop.ui.ShopUIFactory;
@@ -51,6 +52,7 @@ public class NekoShop {
         context.registerConfig(ModConfig.Type.CLIENT, NekoShopConfig.CLIENT_SPEC);
         ModItems.register(modBus);
         ModCreativeTabs.register(modBus);
+        ModArgumentTypes.register(modBus);
 
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(this::onClientSetup);

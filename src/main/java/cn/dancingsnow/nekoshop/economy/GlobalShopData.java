@@ -45,12 +45,25 @@ public final class GlobalShopData extends SavedData {
         return globalLimits.computeIfAbsent(key, k -> new LimitRecord());
     }
 
+    public Set<String> getLimitRecordKeys() {
+        return Set.copyOf(globalLimits.keySet());
+    }
+
     public boolean clearLimitRecord(String key) {
         if (key != null && globalLimits.remove(key) != null) {
             setDirty();
             return true;
         }
         return false;
+    }
+
+    public int clearAllLimitRecords() {
+        int count = globalLimits.size();
+        if (count > 0) {
+            globalLimits.clear();
+            setDirty();
+        }
+        return count;
     }
 
     public void touch() {

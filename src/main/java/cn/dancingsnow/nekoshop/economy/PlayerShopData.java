@@ -111,6 +111,10 @@ public final class PlayerShopData {
         return limits.computeIfAbsent(key, k -> new LimitRecord());
     }
 
+    public Set<String> getLimitRecordKeys() {
+        return Set.copyOf(limits.keySet());
+    }
+
     public boolean clearLimitRecord(String key) {
         return key != null && limits.remove(key) != null;
     }

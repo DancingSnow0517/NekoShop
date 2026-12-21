@@ -147,10 +147,23 @@ public final class ModIntegrations {
     ) {
     }
 
+    public record TeamEntry(
+            UUID teamId,
+            String shortName,
+            String displayName
+    ) {
+    }
+
     public interface TeamProvider {
         Optional<TeamInfo> getTeamInfo(ServerPlayer player);
 
         Set<UUID> getTeamMemberIds(ServerPlayer player);
+
+        Set<UUID> getTeamMemberIds(UUID teamId);
+
+        List<TeamEntry> getAllPartyTeams();
+
+        List<TeamEntry> findPartyTeams(String query);
 
         long getTeamBalance(UUID teamId);
 
@@ -158,10 +171,18 @@ public final class ModIntegrations {
 
         boolean subtractTeamBalance(UUID teamId, long amount);
 
+        boolean setTeamBalance(UUID teamId, long amount);
+
         @Nullable
         LimitRecord getTeamLimitRecord(UUID teamId, String key);
 
         void saveTeamLimitRecord(UUID teamId, String key, LimitRecord record);
+
+        boolean clearTeamLimitRecord(UUID teamId, String key);
+
+        int clearAllTeamLimitRecords(UUID teamId);
+
+        Set<String> getTeamLimitKeys(UUID teamId);
     }
 
     private enum EmptyTeamProvider implements TeamProvider {
@@ -175,6 +196,21 @@ public final class ModIntegrations {
         @Override
         public Set<UUID> getTeamMemberIds(ServerPlayer player) {
             return player != null ? Set.of(player.getUUID()) : Set.of();
+        }
+
+        @Override
+        public Set<UUID> getTeamMemberIds(UUID teamId) {
+            return Set.of();
+        }
+
+        @Override
+        public List<TeamEntry> getAllPartyTeams() {
+            return List.of();
+        }
+
+        @Override
+        public List<TeamEntry> findPartyTeams(String query) {
+            return List.of();
         }
 
         @Override
@@ -192,6 +228,11 @@ public final class ModIntegrations {
             return amount == 0L;
         }
 
+        @Override
+        public boolean setTeamBalance(UUID teamId, long amount) {
+            return false;
+        }
+
         @Nullable
         @Override
         public LimitRecord getTeamLimitRecord(UUID teamId, String key) {
@@ -200,6 +241,21 @@ public final class ModIntegrations {
 
         @Override
         public void saveTeamLimitRecord(UUID teamId, String key, LimitRecord record) {
+        }
+
+        @Override
+        public boolean clearTeamLimitRecord(UUID teamId, String key) {
+            return false;
+        }
+
+        @Override
+        public int clearAllTeamLimitRecords(UUID teamId) {
+            return 0;
+        }
+
+        @Override
+        public Set<String> getTeamLimitKeys(UUID teamId) {
+            return Set.of();
         }
     }
 
@@ -226,6 +282,27 @@ public final class ModIntegrations {
         return members.isEmpty() ? Set.of(player.getUUID()) : members;
     }
 
+    public static Set<UUID> getTeamMemberIds(UUID teamId) {
+        if (!isTeamFeatureEnabled() || teamId == null) {
+            return Set.of();
+        }
+        return teamProvider.getTeamMemberIds(teamId);
+    }
+
+    public static List<TeamEntry> getAllPartyTeams() {
+        if (!isTeamFeatureEnabled()) {
+            return List.of();
+        }
+        return teamProvider.getAllPartyTeams();
+    }
+
+    public static List<TeamEntry> findPartyTeams(String query) {
+        if (!isTeamFeatureEnabled() || query == null || query.isBlank()) {
+            return List.of();
+        }
+        return teamProvider.findPartyTeams(query.trim());
+    }
+
     public static long getTeamBalance(UUID teamId) {
         if (!isTeamFeatureEnabled() || teamId == null) {
             return 0L;
@@ -250,6 +327,13 @@ public final class ModIntegrations {
         return teamProvider.subtractTeamBalance(teamId, amount);
     }
 
+    public static boolean setTeamBalance(UUID teamId, long amount) {
+        if (!isTeamFeatureEnabled() || teamId == null || amount < 0L) {
+            return false;
+        }
+        return teamProvider.setTeamBalance(teamId, amount);
+    }
+
     @Nullable
     public static LimitRecord getTeamLimitRecord(UUID teamId, String key) {
         if (!isTeamFeatureEnabled() || teamId == null || key == null) {
@@ -263,6 +347,27 @@ public final class ModIntegrations {
             return;
         }
         teamProvider.saveTeamLimitRecord(teamId, key, record);
+    }
+
+    public static boolean clearTeamLimitRecord(UUID teamId, String key) {
+        if (!isTeamFeatureEnabled() || teamId == null || key == null || key.isBlank()) {
+            return false;
+        }
+        return teamProvider.clearTeamLimitRecord(teamId, key);
+    }
+
+    public static int clearAllTeamLimitRecords(UUID teamId) {
+        if (!isTeamFeatureEnabled() || teamId == null) {
+            return 0;
+        }
+        return teamProvider.clearAllTeamLimitRecords(teamId);
+    }
+
+    public static Set<String> getTeamLimitKeys(UUID teamId) {
+        if (!isTeamFeatureEnabled() || teamId == null) {
+            return Set.of();
+        }
+        return teamProvider.getTeamLimitKeys(teamId);
     }
 
     // -------------------------------------------------------------------------
