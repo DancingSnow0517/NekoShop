@@ -44,9 +44,9 @@ public final class TradeModalWidget extends WidgetGroup {
     private static final ResourceLocation STAR_TEX = ResourceLocation.fromNamespaceAndPath(NekoShop.MOD_ID, "textures/gui/star_gold.png");
 
     // Local coordinates inside ModalPanel (248 x 186)
-    private static final int ICON_X = 10, ICON_Y = 8, ICON_S = 24;
-    private static final int FAV_X = 207, FAV_Y = 8, FAV_S = 14;
-    private static final int CLOSE_X = 224, CLOSE_Y = 8, CLOSE_S = 14;
+    private static final int ICON_X = 10, ICON_Y = 9, ICON_S = 24;
+    private static final int FAV_X = 207, FAV_Y = 7, FAV_S = 14;
+    private static final int CLOSE_X = 224, CLOSE_Y = 7, CLOSE_S = 14;
 
     private static final int REQ_X = 10, REQ_Y = 43, REQ_W = 106, REQ_H = 46;
     private static final int GIVE_X = 132, GIVE_Y = 43, GIVE_W = 106, GIVE_H = 46;
@@ -140,19 +140,21 @@ public final class TradeModalWidget extends WidgetGroup {
         setBackground(ShopUiDraw.roundFill(ShopUiDraw.modalBackdrop(), ShopUiDraw.rShell()));
     }
 
-    public void open(ResourceLocation targetOfferId) {
+    public boolean open(ResourceLocation targetOfferId) {
         ShopOffer offer = ShopDataManager.get().getOffer(targetOfferId);
         if (offer == null || !offer.enabled()) {
-            return;
+            return false;
         }
         this.offerId = targetOfferId;
         this.quantity = 1;
         this.panel.resetToCenter();
         this.panel.stopAllDragging();
+        applyTheme();
         setVisible(true);
         setActive(true);
         syncFieldFromQuantity();
         updateFieldEditability(offer);
+        return true;
     }
 
     public void close() {
@@ -526,7 +528,7 @@ public final class TradeModalWidget extends WidgetGroup {
             int typeColor = getOfferTypeColor(offer.type());
             int badgeW = font.width(typeBadge) + 10;
             int badgeX = px + FAV_X - 4 - badgeW;
-            int badgeY = py + 9;
+            int badgeY = py + 8;
             ShopUiDraw.drawRoundPanel(graphics, badgeX, badgeY, badgeW, 13, ShopUiDraw.scaleRadius(6.5F),
                     (0x32 << 24) | (typeColor & 0x00FFFFFF),
                     (0x88 << 24) | (typeColor & 0x00FFFFFF));
@@ -549,7 +551,8 @@ public final class TradeModalWidget extends WidgetGroup {
             ShopUiDraw.drawRoundPanel(graphics, px + CLOSE_X, py + CLOSE_Y, CLOSE_S, CLOSE_S, ShopUiDraw.rBtnSm(),
                     closeHover ? 0x8A421D26 : 0x622A161D,
                     closeHover ? 0xEEFF8080 : 0xAAFF6B6B);
-            graphics.drawCenteredString(font, "×", px + CLOSE_X + 7, py + CLOSE_Y + 3, 0xFFFFA8A8);
+            ShopUiDraw.drawCloseIcon(graphics, px + CLOSE_X, py + CLOSE_Y, CLOSE_S, CLOSE_S,
+                    closeHover ? 0xFFFFD0D0 : 0xFFFFA8A8);
 
             // Title & subtitle
             int titleX = px + 39;
@@ -560,7 +563,7 @@ public final class TradeModalWidget extends WidgetGroup {
             Component subtitle = buildSubtitle(offer);
             if (!ShopTextUtil.isEmpty(subtitle)) {
                 graphics.drawString(font, ShopUiDraw.clipText(font, subtitle, 198),
-                        titleX, py + 22, ShopUiDraw.COL_TEXT_DIM, false);
+                        titleX, py + 25, ShopUiDraw.COL_TEXT_DIM, false);
             }
 
             graphics.fill(px + 10, py + 38, px + pw - 10, py + 39, draggingPanel ? ShopUiDraw.accentWithAlpha(0x88) : ShopUiDraw.COL_DIVIDER);
@@ -676,6 +679,7 @@ public final class TradeModalWidget extends WidgetGroup {
             super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
         }
 
+        @OnlyIn(Dist.CLIENT)
         private void drawRequiresCard(GuiGraphics graphics, Font font, ShopOffer offer,
                                       @Nullable ShopService.OfferRuntimeState st,
                                       int px, int py, long totalCost, boolean scaled,
@@ -699,9 +703,9 @@ public final class TradeModalWidget extends WidgetGroup {
             Component header = Component.translatable("nekoshop.ui.trade_requires", quantity);
             graphics.drawString(font, header, x + 5, y + 4, allOk ? 0xFF7CFC9A : 0xFFFF7A7A, true);
 
-            int contentY = y + 16;
             boolean hasCurrency = offer.currencyInput() > 0L;
             boolean hasItems = !offer.itemInputs().isEmpty();
+            int contentY = hasCurrency ? (y + 16) : (y + 15);
 
             if (hasCurrency) {
                 String priceStr = totalCost == Long.MAX_VALUE
@@ -717,26 +721,45 @@ public final class TradeModalWidget extends WidgetGroup {
             }
 
             if (hasItems) {
-                drawInputItemChips(graphics, font, offer.itemInputs(), x + 5, contentY, REQ_W - 10, mouseX, mouseY);
+                drawInputItemChips(graphics, font, offer.itemInputs(), x + 5, contentY, REQ_W - 10, y + REQ_H - 2, mouseX, mouseY);
             }
         }
 
+        @OnlyIn(Dist.CLIENT)
         private void drawInputItemChips(GuiGraphics graphics, Font font, List<ItemRequirement> inputs,
-                                        int startX, int startY, int maxW, int mouseX, int mouseY) {
+                                        int startX, int startY, int maxW, int maxBottomY, int mouseX, int mouseY) {
             int cx = startX;
             int cy = startY;
             int chipH = 14;
-            for (int i = 0; i < inputs.size(); i++) {
+            int gapY = 1;
+            int count = inputs.size();
+            for (int i = 0; i < count; i++) {
                 ItemRequirement req = inputs.get(i);
                 long needed = (long) req.count() * quantity;
                 int have = ShopService.countMatchingItems(host.getPlayer().getInventory(), req);
                 boolean enough = have >= needed;
                 String countTxt = "x" + formatCompactCount(needed);
                 int chipW = Math.min(maxW, 16 + font.width(countTxt) + 4);
+                boolean isLastRow = (cy + chipH + gapY + chipH > maxBottomY);
+
                 if (cx + chipW > startX + maxW && cx > startX) {
+                    if (isLastRow) {
+                        drawInputOverflowChip(graphics, font, inputs, i, cx, cy, startX + maxW - cx, chipH, mouseX, mouseY);
+                        break;
+                    }
                     cx = startX;
-                    cy += chipH + 2;
-                    if (cy + chipH > startY + 28) {
+                    cy += chipH + gapY;
+                    if (cy + chipH > maxBottomY) {
+                        break;
+                    }
+                    isLastRow = (cy + chipH + gapY + chipH > maxBottomY);
+                }
+
+                if (isLastRow && i < count - 1) {
+                    String ovTxt = "+" + (count - i);
+                    int ovW = font.width(ovTxt) + 8;
+                    if (cx + chipW + 3 + ovW > startX + maxW) {
+                        drawInputOverflowChip(graphics, font, inputs, i, cx, cy, Math.min(ovW, startX + maxW - cx), chipH, mouseX, mouseY);
                         break;
                     }
                 }
@@ -767,6 +790,39 @@ public final class TradeModalWidget extends WidgetGroup {
             }
         }
 
+        @OnlyIn(Dist.CLIENT)
+        private void drawInputOverflowChip(GuiGraphics graphics, Font font, List<ItemRequirement> inputs,
+                                           int fromIndex, int x, int y, int availW, int chipH,
+                                           int mouseX, int mouseY) {
+            int remaining = inputs.size() - fromIndex;
+            if (remaining <= 0 || availW < 14) {
+                return;
+            }
+            String txt = "+" + remaining;
+            int w = Math.min(availW, font.width(txt) + 8);
+            boolean allEnough = true;
+            List<Component> tip = new ArrayList<>();
+            for (int j = fromIndex; j < inputs.size(); j++) {
+                ItemRequirement req = inputs.get(j);
+                long needed = (long) req.count() * quantity;
+                int have = ShopService.countMatchingItems(host.getPlayer().getInventory(), req);
+                boolean ok = have >= needed;
+                if (!ok) {
+                    allEnough = false;
+                }
+                tip.add(req.getDisplayName().copy()
+                        .append(Component.literal(" ×" + needed + " (" + have + ")"))
+                        .withStyle(ok ? ChatFormatting.GREEN : ChatFormatting.RED));
+            }
+            boolean hov = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + chipH;
+            ShopUiDraw.drawRoundPanel(graphics, x, y, w, chipH, ShopUiDraw.scaleRadius(3.5F),
+                    hov ? ShopUiDraw.cardHoverBg() : ShopUiDraw.cardReadyBg(),
+                    allEnough ? 0x4855FF88 : 0x78FF5555);
+            graphics.drawCenteredString(font, txt, x + w / 2, y + 3, allEnough ? 0xFFDFFCE8 : 0xFFFF8888);
+            hoverChips.add(new ItemChipHit(x, y, w, chipH, ItemStack.EMPTY, tip));
+        }
+
+        @OnlyIn(Dist.CLIENT)
         private void drawGivesCard(GuiGraphics graphics, Font font, ShopOffer offer,
                                    int px, int py, long totalGain, int mouseX, int mouseY) {
             int x = px + GIVE_X;
@@ -778,9 +834,9 @@ public final class TradeModalWidget extends WidgetGroup {
             Component header = Component.translatable("nekoshop.ui.trade_gives", quantity);
             graphics.drawString(font, header, x + 5, y + 4, ShopUiDraw.COL_GOLD, true);
 
-            int contentY = y + 16;
             boolean hasCurrency = offer.currencyOutput() > 0L;
             boolean hasItems = !offer.itemOutputs().isEmpty();
+            int contentY = hasCurrency ? (y + 16) : (y + 15);
 
             if (hasCurrency) {
                 String gainStr = "+" + NekoShopConfig.formatCurrency(totalGain);
@@ -790,23 +846,43 @@ public final class TradeModalWidget extends WidgetGroup {
             }
 
             if (hasItems) {
-                drawOutputItemChips(graphics, font, offer.itemOutputs(), x + 5, contentY, GIVE_W - 10, mouseX, mouseY);
+                drawOutputItemChips(graphics, font, offer.itemOutputs(), x + 5, contentY, GIVE_W - 10, y + GIVE_H - 2, mouseX, mouseY);
             }
         }
 
+        @OnlyIn(Dist.CLIENT)
         private void drawOutputItemChips(GuiGraphics graphics, Font font, List<ShopOffer.ItemReward> outputs,
-                                         int startX, int startY, int maxW, int mouseX, int mouseY) {
+                                         int startX, int startY, int maxW, int maxBottomY, int mouseX, int mouseY) {
             int cx = startX;
             int cy = startY;
             int chipH = 14;
-            for (ShopOffer.ItemReward rew : outputs) {
+            int gapY = 1;
+            int count = outputs.size();
+            for (int i = 0; i < count; i++) {
+                ShopOffer.ItemReward rew = outputs.get(i);
                 long totalCount = (long) rew.count() * quantity;
                 String countTxt = "x" + formatCompactCount(totalCount);
                 int chipW = Math.min(maxW, 16 + font.width(countTxt) + 4);
+                boolean isLastRow = (cy + chipH + gapY + chipH > maxBottomY);
+
                 if (cx + chipW > startX + maxW && cx > startX) {
+                    if (isLastRow) {
+                        drawOutputOverflowChip(graphics, font, outputs, i, cx, cy, startX + maxW - cx, chipH, mouseX, mouseY);
+                        break;
+                    }
                     cx = startX;
-                    cy += chipH + 2;
-                    if (cy + chipH > startY + 28) {
+                    cy += chipH + gapY;
+                    if (cy + chipH > maxBottomY) {
+                        break;
+                    }
+                    isLastRow = (cy + chipH + gapY + chipH > maxBottomY);
+                }
+
+                if (isLastRow && i < count - 1) {
+                    String ovTxt = "+" + (count - i);
+                    int ovW = font.width(ovTxt) + 8;
+                    if (cx + chipW + 3 + ovW > startX + maxW) {
+                        drawOutputOverflowChip(graphics, font, outputs, i, cx, cy, Math.min(ovW, startX + maxW - cx), chipH, mouseX, mouseY);
                         break;
                     }
                 }
@@ -837,6 +913,33 @@ public final class TradeModalWidget extends WidgetGroup {
             }
         }
 
+        @OnlyIn(Dist.CLIENT)
+        private void drawOutputOverflowChip(GuiGraphics graphics, Font font, List<ShopOffer.ItemReward> outputs,
+                                            int fromIndex, int x, int y, int availW, int chipH,
+                                            int mouseX, int mouseY) {
+            int remaining = outputs.size() - fromIndex;
+            if (remaining <= 0 || availW < 14) {
+                return;
+            }
+            String txt = "+" + remaining;
+            int w = Math.min(availW, font.width(txt) + 8);
+            List<Component> tip = new ArrayList<>();
+            for (int j = fromIndex; j < outputs.size(); j++) {
+                ShopOffer.ItemReward rew = outputs.get(j);
+                long totalCount = (long) rew.count() * quantity;
+                tip.add(rew.getDisplayStack().getHoverName().copy()
+                        .append(Component.literal(" ×" + totalCount))
+                        .withStyle(ChatFormatting.GOLD));
+            }
+            boolean hov = mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + chipH;
+            ShopUiDraw.drawRoundPanel(graphics, x, y, w, chipH, ShopUiDraw.scaleRadius(3.5F),
+                    hov ? ShopUiDraw.cardHoverBg() : ShopUiDraw.cardReadyBg(),
+                    hov ? ShopUiDraw.accentWithAlpha(0xAA) : 0x44607898);
+            graphics.drawCenteredString(font, txt, x + w / 2, y + 3, ShopUiDraw.COL_TEXT_MAIN);
+            hoverChips.add(new ItemChipHit(x, y, w, chipH, ItemStack.EMPTY, tip));
+        }
+
+        @OnlyIn(Dist.CLIENT)
         private void drawPairedInfoPills(GuiGraphics graphics, Font font, ShopOffer offer,
                                          @Nullable ShopService.OfferRuntimeState st,
                                          @Nullable Component blockingReason,
@@ -872,6 +975,7 @@ public final class TradeModalWidget extends WidgetGroup {
             }
         }
 
+        @OnlyIn(Dist.CLIENT)
         private void drawQtyButton(GuiGraphics graphics, Font font, int x, int y, int w, int h,
                                    String label, boolean enabled, boolean hovered, boolean accentGold) {
             int bg;
@@ -894,6 +998,7 @@ public final class TradeModalWidget extends WidgetGroup {
             graphics.drawCenteredString(font, label, x + w / 2, y + (h - 8) / 2, textCol);
         }
 
+        @OnlyIn(Dist.CLIENT)
         private void drawQuantitySlider(GuiGraphics graphics, Font font, int px, int py,
                                         boolean bulk, int hardMax, int mouseX, int mouseY) {
             int trackX = px + SLIDER_X;
@@ -1009,10 +1114,10 @@ public final class TradeModalWidget extends WidgetGroup {
             }
             ShopService.OfferRuntimeState st = host.getOfferState(offer.id());
 
-            // Let TextFieldWidget capture clicks inside the input box
+            // Let TextFieldWidget capture clicks inside the entire rounded input box
             if (inRect(mouseX, mouseY, INP_X, BTN_ROW_Y, INP_W, BTN_ROW_H)) {
-                if (offer.rules().allowBulk()) {
-                    quantityField.mouseClicked(mouseX, mouseY, button);
+                if (offer.rules().allowBulk() && !quantityField.mouseClicked(mouseX, mouseY, button)) {
+                    quantityField.setFocus(true);
                 }
                 return true;
             }
@@ -1033,34 +1138,46 @@ public final class TradeModalWidget extends WidgetGroup {
                 if (offer.rules().allowBulk()) {
                     int hardMax = getHardMaxQuantity(offer, st);
                     if (inRect(mouseX, mouseY, MIN_X, BTN_ROW_Y, MIN_W, BTN_ROW_H)) {
-                        playButtonClickSound();
-                        setQuantity(1, true);
+                        if (quantity > 1) {
+                            playButtonClickSound();
+                            setQuantity(1, true);
+                        }
                         return true;
                     }
                     if (inRect(mouseX, mouseY, M10_X, BTN_ROW_Y, M10_W, BTN_ROW_H)) {
-                        playButtonClickSound();
-                        setQuantity(quantity - 10, true);
+                        if (quantity > 1) {
+                            playButtonClickSound();
+                            setQuantity(quantity - 10, true);
+                        }
                         return true;
                     }
                     if (inRect(mouseX, mouseY, M1_X, BTN_ROW_Y, M1_W, BTN_ROW_H)) {
-                        playButtonClickSound();
-                        setQuantity(quantity - 1, true);
+                        if (quantity > 1) {
+                            playButtonClickSound();
+                            setQuantity(quantity - 1, true);
+                        }
                         return true;
                     }
                     if (inRect(mouseX, mouseY, P1_X, BTN_ROW_Y, P1_W, BTN_ROW_H)) {
-                        playButtonClickSound();
-                        setQuantity(quantity + 1, true);
+                        if (quantity < hardMax) {
+                            playButtonClickSound();
+                            setQuantity(quantity + 1, true);
+                        }
                         return true;
                     }
                     if (inRect(mouseX, mouseY, P10_X, BTN_ROW_Y, P10_W, BTN_ROW_H)) {
-                        playButtonClickSound();
-                        setQuantity(quantity + 10, true);
+                        if (quantity < hardMax) {
+                            playButtonClickSound();
+                            setQuantity(quantity + 10, true);
+                        }
                         return true;
                     }
                     if (inRect(mouseX, mouseY, MAX_X, BTN_ROW_Y, MAX_W, BTN_ROW_H)) {
                         int maxAff = getMaxAffordableQuantity(offer, st);
-                        playButtonClickSound();
-                        setQuantity(maxAff > 0 ? maxAff : hardMax, true);
+                        if (maxAff > 0 && quantity != maxAff) {
+                            playButtonClickSound();
+                            setQuantity(maxAff, true);
+                        }
                         return true;
                     }
                     if (hardMax > 1 && inRect(mouseX, mouseY, SLIDER_X, SLIDER_Y, SLIDER_W, SLIDER_H)) {
@@ -1172,12 +1289,5 @@ public final class TradeModalWidget extends WidgetGroup {
             case SELL -> Component.translatable("nekoshop.ui.trade_confirm_sell");
             case BARTER, MIXED -> Component.translatable("nekoshop.ui.trade_confirm_exchange");
         };
-    }
-
-    private static int dimRgb(int rgb, float factor) {
-        int r = (int) (((rgb >> 16) & 0xFF) * factor);
-        int g = (int) (((rgb >> 8) & 0xFF) * factor);
-        int b = (int) ((rgb & 0xFF) * factor);
-        return (r << 16) | (g << 8) | b;
     }
 }

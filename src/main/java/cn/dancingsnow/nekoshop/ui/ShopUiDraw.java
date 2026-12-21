@@ -1,11 +1,13 @@
 package cn.dancingsnow.nekoshop.ui;
 
+import cn.dancingsnow.nekoshop.NekoShop;
 import cn.dancingsnow.nekoshop.config.NekoShopConfig;
 import cn.dancingsnow.nekoshop.config.NekoShopConfig.UiThemePreset;
 import com.lowdragmc.lowdraglib.gui.texture.ColorBorderTexture;
 import com.lowdragmc.lowdraglib.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib.gui.texture.GuiTextureGroup;
 import com.lowdragmc.lowdraglib.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib.gui.texture.ResourceTexture;
 import com.lowdragmc.lowdraglib.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib.gui.util.DrawerHelper;
 import com.lowdragmc.lowdraglib.utils.Position;
@@ -16,6 +18,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -28,6 +31,9 @@ import java.util.Locale;
  * LDLib SDF rounded texture builders, and anti-aliased rounded drawing primitives for NekoShop UI.
  */
 public final class ShopUiDraw {
+    public static final ResourceLocation CLOSE_ICON_TEX =
+            ResourceLocation.fromNamespaceAndPath(NekoShop.MOD_ID, "textures/gui/close.png");
+
     // Base corner radius hierarchy (scaled by client cornerRadiusScale)
     public static final float R_SHELL = 8.0F;
     public static final float R_MODAL = 8.0F;
@@ -291,6 +297,36 @@ public final class ShopUiDraw {
         return roundFill(color, radius);
     }
 
+    public static IGuiTexture closeIcon(int color) {
+        return new ResourceTexture(NekoShop.MOD_ID + ":textures/gui/close.png").setColor(color);
+    }
+
+    public static IGuiTexture roundCloseButton(int bgColor, int borderColor, int iconColor, float radius) {
+        return roundIconButton(bgColor, borderColor, radius, closeIcon(iconColor));
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    public static void drawCloseIcon(GuiGraphics graphics, int x, int y, int w, int h, int color) {
+        float a = ((color >>> 24) & 0xFF) / 255.0F;
+        if (a <= 0.0F) {
+            return;
+        }
+        float r = ((color >>> 16) & 0xFF) / 255.0F;
+        float g = ((color >>> 8) & 0xFF) / 255.0F;
+        float b = (color & 0xFF) / 255.0F;
+        int iconSize = 14;
+        int ix = x + (w - iconSize) / 2;
+        int iy = y + (h - iconSize) / 2;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShaderColor(r, g, b, a);
+        try {
+            graphics.blit(CLOSE_ICON_TEX, ix, iy, 0, 0, iconSize, iconSize, iconSize, iconSize);
+        } finally {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Direct GPU-SDF anti-aliased rounded drawing (client only)
     // -------------------------------------------------------------------------
@@ -394,11 +430,28 @@ public final class ShopUiDraw {
                                         int valueColor, int borderColor) {
         drawRoundPanel(graphics, x, y, w, h, rBtnSm(), panelBg(), borderColor);
         drawTopHighlight(graphics, x, y, w, rBtnSm(), 0x0EFFFFFF);
-        int valW = font.width(value);
-        int maxLabelW = Math.max(16, w - valW - 14);
+        int innerW = Math.max(8, w - 10);
+        int rawLabelW = font.width(label);
+        int rawValW = font.width(value);
+        int gap = 4;
         int textY = y + (h - 8) / 2;
-        graphics.drawString(font, clipText(font, label, maxLabelW), x + 5, textY, COL_TEXT_DIM, false);
-        graphics.drawString(font, value, x + w - 5 - valW, textY, valueColor, true);
+
+        int minLabelW = Math.min(rawLabelW, Math.max(16, innerW / 3));
+        int maxValW = Math.max(16, innerW - minLabelW - gap);
+
+        if (rawValW <= maxValW) {
+            int maxLabelW = Math.max(12, innerW - rawValW - gap);
+            graphics.drawString(font, clipText(font, label, maxLabelW), x + 5, textY, COL_TEXT_DIM, false);
+            graphics.drawString(font, value, x + w - 5 - rawValW, textY, valueColor, true);
+        } else {
+            float scale = Math.max(0.65F, (float) maxValW / rawValW);
+            String fittedVal = font.plainSubstrByWidth(value, Math.max(8, (int) (maxValW / scale)));
+            int scaledValW = Math.round(font.width(fittedVal) * scale);
+            int maxLabelW = Math.max(12, innerW - scaledValW - gap);
+            graphics.drawString(font, clipText(font, label, maxLabelW), x + 5, textY, COL_TEXT_DIM, false);
+            float valY = y + (h - 8.0F * scale) / 2.0F;
+            DrawerHelper.drawStringSized(graphics, fittedVal, x + w - 5 - scaledValW, valY, valueColor, true, scale, false);
+        }
     }
 
     @OnlyIn(Dist.CLIENT)

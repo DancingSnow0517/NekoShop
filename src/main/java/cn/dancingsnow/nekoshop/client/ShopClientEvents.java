@@ -79,6 +79,9 @@ public final class ShopClientEvents {
         if (!(screen instanceof InventoryScreen) && !(screen instanceof CreativeModeInventoryScreen)) {
             return;
         }
+        if (NekoShopConfig.SERVER_SPEC.isLoaded() && !NekoShopConfig.ALLOW_INVENTORY_BUTTON_OPEN.get()) {
+            return;
+        }
         NekoShopConfig.InventoryButtonMode mode = NekoShopConfig.getClientInventoryButtonMode();
         if (mode == NekoShopConfig.InventoryButtonMode.NEVER) {
             return;

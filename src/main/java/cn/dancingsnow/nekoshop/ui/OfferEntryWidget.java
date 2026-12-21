@@ -157,28 +157,32 @@ public class OfferEntryWidget extends Widget {
         if (overlayText != null && !overlayText.isEmpty()) {
             float innerR = Math.max(1.0F, radius - 1.0F);
             RenderSystem.disableDepthTest();
-            ShopUiDraw.drawRoundFill(graphics, x + 1, y + 1, w - 2, h - 2, innerR, 0xBC080B12);
-            if (groupLit) {
-                int halo = 0x44000000 | (groupHighlightColor & 0x00FFFFFF);
-                ShopUiDraw.drawRoundBorder(graphics, x + 1, y + 1, w - 2, h - 2, innerR, 1.0F, halo);
+            try {
+                ShopUiDraw.drawRoundFill(graphics, x + 1, y + 1, w - 2, h - 2, innerR, 0xBC080B12);
+                if (groupLit) {
+                    int halo = 0x44000000 | (groupHighlightColor & 0x00FFFFFF);
+                    ShopUiDraw.drawRoundBorder(graphics, x + 1, y + 1, w - 2, h - 2, innerR, 1.0F, halo);
+                }
+                PoseStack pose = graphics.pose();
+                pose.pushPose();
+                pose.translate(0.0F, 0.0F, 120.0F);
+                if (displayMode == DisplayMode.CARD) {
+                    int maxW = w - 6;
+                    int rawW = font.width(overlayText);
+                    float scale = rawW > maxW ? Math.max(0.5F, (float) maxW / rawW) : 0.78F;
+                    float textY = y + (h - 8.0F * scale) / 2.0F;
+                    DrawerHelper.drawStringSized(graphics, overlayText, x + w / 2.0F, textY, 0xFFF2F6FC, true, scale, true);
+                } else {
+                    int maxW = w - 8;
+                    int rawW = font.width(overlayText);
+                    float scale = rawW > maxW ? Math.max(0.65F, (float) maxW / rawW) : 1.0F;
+                    float textY = y + (h - 8.0F * scale) / 2.0F;
+                    DrawerHelper.drawStringSized(graphics, overlayText, x + w / 2.0F, textY, 0xFFF2F6FC, true, scale, true);
+                }
+                pose.popPose();
+            } finally {
+                RenderSystem.enableDepthTest();
             }
-            PoseStack pose = graphics.pose();
-            pose.pushPose();
-            pose.translate(0.0F, 0.0F, 120.0F);
-            if (displayMode == DisplayMode.CARD) {
-                int maxW = w - 6;
-                int rawW = font.width(overlayText);
-                float scale = rawW > maxW ? Math.max(0.5F, (float) maxW / rawW) : 0.78F;
-                float textY = y + (h - 8.0F * scale) / 2.0F;
-                DrawerHelper.drawStringSized(graphics, overlayText, x + w / 2.0F, textY, 0xFFF2F6FC, true, scale, true);
-            } else {
-                int maxW = w - 8;
-                int rawW = font.width(overlayText);
-                float scale = rawW > maxW ? Math.max(0.65F, (float) maxW / rawW) : 1.0F;
-                float textY = y + (h - 8.0F * scale) / 2.0F;
-                DrawerHelper.drawStringSized(graphics, overlayText, x + w / 2.0F, textY, 0xFFF2F6FC, true, scale, true);
-            }
-            pose.popPose();
         }
     }
 

@@ -249,7 +249,8 @@ public final class ThemeModalWidget extends WidgetGroup {
             ShopUiDraw.drawRoundPanel(graphics, px + CLOSE_X, py + CLOSE_Y, CLOSE_S, CLOSE_S, ShopUiDraw.rBtnSm(),
                     closeHover ? 0x8A421D26 : 0x622A161D,
                     closeHover ? 0xEEFF8080 : 0xAAFF6B6B);
-            graphics.drawCenteredString(font, "×", px + CLOSE_X + 7, py + CLOSE_Y + 3, 0xFFFFA8A8);
+            ShopUiDraw.drawCloseIcon(graphics, px + CLOSE_X, py + CLOSE_Y, CLOSE_S, CLOSE_S,
+                    closeHover ? 0xFFFFD0D0 : 0xFFFFA8A8);
 
             graphics.fill(px + 10, py + 23, px + pw - 10, py + 24,
                     draggingPanel ? ShopUiDraw.accentWithAlpha(0x88) : ShopUiDraw.COL_DIVIDER);
@@ -356,6 +357,7 @@ public final class ThemeModalWidget extends WidgetGroup {
             super.drawInBackground(graphics, mouseX, mouseY, partialTicks);
         }
 
+        @OnlyIn(Dist.CLIENT)
         private void drawSliderRow(GuiGraphics graphics, Font font, int px, int y,
                                    Component label, float ratio, String valueText,
                                    boolean hovered, boolean dragging) {

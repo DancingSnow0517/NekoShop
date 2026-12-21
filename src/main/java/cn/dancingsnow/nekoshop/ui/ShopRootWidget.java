@@ -97,12 +97,22 @@ public class ShopRootWidget extends WidgetGroup {
         if (mc == null || mc.getWindow() == null) {
             return new int[]{GUI_WIDTH, GUI_HEIGHT};
         }
-        int availW = mc.getWindow().getGuiScaledWidth() - 36;
-        int availH = mc.getWindow().getGuiScaledHeight() - 32;
-        if (availW >= WIDTH_LARGE && availH >= HEIGHT_LARGE) {
+        int screenW = mc.getWindow().getGuiScaledWidth();
+        int screenH = mc.getWindow().getGuiScaledHeight();
+        if (mode == NekoShopConfig.WindowSizeMode.LARGE) {
+            if (screenW >= WIDTH_LARGE + 12 && screenH >= HEIGHT_LARGE + 6) {
+                return new int[]{WIDTH_LARGE, HEIGHT_LARGE};
+            }
+            if (screenW >= WIDTH_MEDIUM + 12 && screenH >= HEIGHT_MEDIUM + 6) {
+                return new int[]{WIDTH_MEDIUM, HEIGHT_MEDIUM};
+            }
+            return new int[]{GUI_WIDTH, GUI_HEIGHT};
+        }
+        // AUTO: balanced sizing that leaves comfortable margin for sidebars (e.g. JEI)
+        if (screenW >= 680 && screenH >= 360) {
             return new int[]{WIDTH_LARGE, HEIGHT_LARGE};
         }
-        if (availW >= WIDTH_MEDIUM && availH >= HEIGHT_MEDIUM) {
+        if (screenW >= 440 && screenH >= 280) {
             return new int[]{WIDTH_MEDIUM, HEIGHT_MEDIUM};
         }
         return new int[]{GUI_WIDTH, GUI_HEIGHT};
@@ -249,7 +259,7 @@ public class ShopRootWidget extends WidgetGroup {
         ));
         addWidget(catFrame);
 
-        categoryListWidget = new DraggableScrollableWidgetGroup(8, 8, 80, catFrameH - 4);
+        categoryListWidget = new DraggableScrollableWidgetGroup(8, 9, 80, catFrameH - 6);
         categoryListWidget.setClientSideWidget();
         categoryListWidget.setYScrollBarWidth(4);
         categoryListWidget.setYBarStyle(
@@ -336,7 +346,7 @@ public class ShopRootWidget extends WidgetGroup {
         addWidget(searchField);
 
         searchClearBtn = new ButtonWidget(99 + searchBoxW - 15, 11, 14, 14,
-                ShopUiDraw.roundFlatButton("×", 0x00000000, 0x00000000, ShopUiDraw.COL_TEXT_DIM, ShopUiDraw.rBtnSm()),
+                ShopUiDraw.closeIcon(ShopUiDraw.COL_TEXT_DIM),
                 cd -> {
                     if (cd.isRemote && !isAnyModalOpen() && !searchQuery.isEmpty()) {
                         searchQuery = "";
@@ -1134,12 +1144,16 @@ public class ShopRootWidget extends WidgetGroup {
             int col = toastSuccess ? 0xFF7CFC9A : 0xFFFF8080;
 
             RenderSystem.disableDepthTest();
-            ShopUiDraw.drawRoundPanel(graphics, tx, ty, tw, th, ShopUiDraw.rToast(), ShopUiDraw.modalBg(), border);
-            PoseStack pose = graphics.pose();
-            pose.pushPose();
-            pose.translate(0.0F, 0.0F, 350.0F);
-            graphics.drawCenteredString(font, clipped, tx + tw / 2, ty + 3, col);
-            pose.popPose();
+            try {
+                ShopUiDraw.drawRoundPanel(graphics, tx, ty, tw, th, ShopUiDraw.rToast(), ShopUiDraw.modalBg(), border);
+                PoseStack pose = graphics.pose();
+                pose.pushPose();
+                pose.translate(0.0F, 0.0F, 350.0F);
+                graphics.drawCenteredString(font, clipped, tx + tw / 2, ty + 3, col);
+                pose.popPose();
+            } finally {
+                RenderSystem.enableDepthTest();
+            }
         }
     }
 
@@ -1198,8 +1212,9 @@ public class ShopRootWidget extends WidgetGroup {
         if (themeModal != null && themeModal.isOpen()) {
             themeModal.close();
         }
-        setMainControlsActive(false);
-        tradeModal.open(targetOfferId);
+        if (tradeModal.open(targetOfferId)) {
+            setMainControlsActive(false);
+        }
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -1610,7 +1625,7 @@ public class ShopRootWidget extends WidgetGroup {
         withdrawModalContent.addWidget(titleLbl);
 
         ButtonWidget closeBtn = new ButtonWidget(236, 4, 14, 14,
-                ShopUiDraw.roundFlatButton("×", ShopUiDraw.scaleOpacity(0x882A161D), 0xBBFF6B6B, 0xFFFF9A9A, ShopUiDraw.rBtnSm()),
+                ShopUiDraw.roundCloseButton(ShopUiDraw.scaleOpacity(0x882A161D), 0xBBFF6B6B, 0xFFFF9A9A, ShopUiDraw.rBtnSm()),
                 cd -> {
                     if (cd.isRemote) {
                         setWithdrawModalOpen(false);
@@ -1769,9 +1784,13 @@ public class ShopRootWidget extends WidgetGroup {
         withdrawModalContent.addWidget(depAllBtn);
 
         List<PhysicalCoinEntry> coins = ShopDataManager.get().getPhysicalCoins();
-        DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(8, 77, 240, 52);
+        WidgetGroup coinGridFrame = new WidgetGroup(8, 77, 240, 52);
+        coinGridFrame.setClientSideWidget();
+        coinGridFrame.setBackground(ShopUiDraw.roundPanel(ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rCard()));
+        withdrawModalContent.addWidget(coinGridFrame);
+
+        DraggableScrollableWidgetGroup coinGrid = new DraggableScrollableWidgetGroup(10, 80, 236, 46);
         coinGrid.setClientSideWidget();
-        coinGrid.setBackground(ShopUiDraw.roundPanel(ShopUiDraw.panelBg(), ShopUiDraw.panelBorder(), ShopUiDraw.rCard()));
         coinGrid.setYScrollBarWidth(4);
         coinGrid.setYBarStyle(
                 ShopUiDraw.roundFill(ShopUiDraw.scrollTrack(), ShopUiDraw.rScroll()),
@@ -1780,22 +1799,22 @@ public class ShopRootWidget extends WidgetGroup {
         withdrawModalContent.addWidget(coinGrid);
 
         if (coins.isEmpty()) {
-            LabelWidget none = new LabelWidget(8, 20, Component.translatable("nekoshop.ui.no_physical_coins"));
+            LabelWidget none = new LabelWidget(6, 17, Component.translatable("nekoshop.ui.no_physical_coins"));
             none.setClientSideWidget();
             none.setTextColor(ShopUiDraw.COL_TEXT_DIM);
             coinGrid.addWidget(none);
         } else {
             int cols = 4;
             int cw = 55;
-            int ch = 22;
+            int ch = 21;
             for (int i = 0; i < coins.size(); i++) {
                 final int coinIdx = i;
                 PhysicalCoinEntry coin = coins.get(i);
                 ItemStack stack = coin.createStack(1);
                 int col = i % cols;
                 int row = i / cols;
-                int cx = 3 + col * (cw + 3);
-                int cy = 3 + row * (ch + 3);
+                int cx = 1 + col * (cw + 2);
+                int cy = 1 + row * (ch + 2);
 
                 boolean disabled = withdrawBlocked || !coin.allowWithdraw();
                 WidgetGroup card = new WidgetGroup(cx, cy, cw, ch);
@@ -1806,11 +1825,11 @@ public class ShopRootWidget extends WidgetGroup {
                         ShopUiDraw.rBtn()
                 ));
 
-                ImageWidget icon = new ImageWidget(3, 3, 16, 16, new ItemStackTexture(stack));
+                ImageWidget icon = new ImageWidget(3, 2, 16, 16, new ItemStackTexture(stack));
                 icon.setClientSideWidget();
                 card.addWidget(icon);
 
-                LabelWidget valLbl = new LabelWidget(21, 7, String.valueOf(coin.value()));
+                LabelWidget valLbl = new LabelWidget(21, 6, String.valueOf(coin.value()));
                 valLbl.setClientSideWidget();
                 valLbl.setTextColor(disabled ? ShopUiDraw.COL_TEXT_DIM : ShopUiDraw.COL_GOLD);
                 card.addWidget(valLbl);
