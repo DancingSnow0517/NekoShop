@@ -125,16 +125,16 @@ public final class ShopUiDraw {
     );
 
     private static final Palette SAKURA = new Palette(
-            0x6A180E16, 0x92C984A8,
-            0x381C101A, 0x42FFD6EC,
-            0x58130912,
-            0x50140A13, 0x66B47698,
-            0x582B1828, 0x68BD7C9E,
-            0x94D692B6,
-            0x440E060C, 0xA61D111C, 0xC8DC92B8,
-            0x5C2B1929, 0x30160C15, 0x88442640,
-            0x40221320, 0x70361E33, 0x824D2242,
-            0xFF8FD0
+            0x6A1A1014, 0x92D492A2,
+            0x381E1217, 0x42FBDDE4,
+            0x58140B0F,
+            0x50160C10, 0x66C48292,
+            0x582E1B22, 0x68CC8999,
+            0x94E09DAE,
+            0x440F070A, 0xA6201318, 0xC8E59DAE,
+            0x5C2E1B23, 0x30180E12, 0x88482936,
+            0x4024151B, 0x703A212B, 0x82522536,
+            0xF5A9B8
     );
 
     private static final Palette HIGH_CONTRAST = new Palette(

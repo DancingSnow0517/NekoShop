@@ -43,7 +43,7 @@ public final class ThemeModalWidget extends WidgetGroup {
             new AccentSwatch("", -1, "nekoshop.ui.theme_accent_default"),
             new AccentSwatch("#55FFFF", 0x55FFFF, "nekoshop.ui.theme_accent_cyan"),
             new AccentSwatch("#6CB4FF", 0x6CB4FF, "nekoshop.ui.theme_accent_blue"),
-            new AccentSwatch("#FF8FD0", 0xFF8FD0, "nekoshop.ui.theme_accent_sakura"),
+            new AccentSwatch("#F5A9B8", 0xF5A9B8, "nekoshop.ui.theme_accent_sakura"),
             new AccentSwatch("#55FF99", 0x55FF99, "nekoshop.ui.theme_accent_mint"),
             new AccentSwatch("#FFD54F", 0xFFD54F, "nekoshop.ui.theme_accent_gold"),
             new AccentSwatch("#C78BFF", 0xC78BFF, "nekoshop.ui.theme_accent_violet"),
