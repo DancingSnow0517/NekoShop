@@ -53,6 +53,7 @@ repositories {
         url = 'https://maven.blamejared.com'
         content {
             includeGroup 'mezz.jei'
+            includeGroup 'net.mezzdev.config'
         }
     }
 }
@@ -183,6 +184,7 @@ dependencies {
     modLocalRuntime "dev.latvian.mods:rhino-forge:${rhino_version}"
     modLocalRuntime "dev.latvian.mods:kubejs-forge:${kubejs_version}"
     modLocalRuntime "mezz.jei:jei-${minecraft_version}-forge:${jei_version}"
+    modLocalRuntime "net.mezzdev.config:mezz_config-${minecraft_version}-forge:${mezz_config_version}"
 }
 
 // Uncomment the lines below if you wish to configure mixin. The mixin file should be named modid.mixins.json.
