@@ -55,6 +55,7 @@ public final class ShopClientEvents {
     public static void registerForgeBus() {
         MinecraftForge.EVENT_BUS.addListener(ShopClientEvents::onClientTick);
         MinecraftForge.EVENT_BUS.addListener(ShopClientEvents::onScreenInit);
+        ShopBgmManager.registerForgeBus();
     }
 
     private static void onRegisterKeyMappings(RegisterKeyMappingsEvent event) {

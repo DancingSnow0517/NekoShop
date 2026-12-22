@@ -196,6 +196,7 @@ public class ShopRootWidget extends WidgetGroup {
     private ButtonWidget personalAccountBtn;
     private ButtonWidget teamAccountBtn;
     private ButtonWidget balanceClickBtn;
+    private ButtonWidget audioBtn;
     private ButtonWidget themeBtn;
     private ButtonWidget sortModeBtn;
     private ButtonWidget viewModeBtn;
@@ -211,6 +212,8 @@ public class ShopRootWidget extends WidgetGroup {
     private TradeModalWidget tradeModal;
     // Live in-game theme & appearance switcher modal
     private ThemeModalWidget themeModal;
+    // Live in-game audio settings modal
+    private AudioModalWidget audioModal;
 
     public ShopRootWidget(Player player) {
         this(player, GUI_WIDTH, GUI_HEIGHT);
@@ -224,7 +227,7 @@ public class ShopRootWidget extends WidgetGroup {
         this.rightPanelW = width - 100;
         this.offerListW = rightPanelW - 8;
         this.offerListH = height - 41;
-        this.searchBoxW = rightPanelW - 80;
+        this.searchBoxW = rightPanelW - 91;
         this.balFrameY = height - 46;
 
         if (player != null && player.level().isClientSide) {
@@ -241,6 +244,7 @@ public class ShopRootWidget extends WidgetGroup {
         buildWithdrawModal();
         buildTradeModal();
         buildThemeModal();
+        buildAudioModal();
     }
 
     private void loadClientPreferences() {
@@ -365,6 +369,32 @@ public class ShopRootWidget extends WidgetGroup {
         int viewBtnX = 94 + rightPanelW - 21;
         int sortBtnX = viewBtnX - 20;
         int themeBtnX = sortBtnX - 20;
+        int audioBtnX = themeBtnX - 20;
+
+        audioBtn = new ButtonWidget(audioBtnX, 10, 16, 16, cd -> {
+            if (cd.isRemote && !isAnyModalOpen()) {
+                if (cd.button == 1) {
+                    boolean active = NekoShopConfig.isClientShopBgmEnabled()
+                            && NekoShopConfig.getClientShopBgmVolume() > 0.0F;
+                    if (active) {
+                        NekoShopConfig.setClientShopBgmEnabled(false);
+                        showLocalToast(Component.translatable("nekoshop.ui.audio_bgm_muted_toast").getString(), true);
+                    } else {
+                        NekoShopConfig.setClientShopBgmEnabled(true);
+                        if (NekoShopConfig.getClientShopBgmVolume() <= 0.0F) {
+                            NekoShopConfig.setClientShopBgmVolume(0.85, true);
+                        }
+                        showLocalToast(Component.translatable("nekoshop.ui.audio_bgm_unmuted_toast").getString(), true);
+                    }
+                    updateHeaderButtons();
+                } else {
+                    openAudioModal();
+                }
+            }
+        });
+        audioBtn.setClientSideWidget();
+        audioBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
+        addWidget(audioBtn);
 
         themeBtn = new ButtonWidget(themeBtnX, 10, 16, 16, cd -> {
             if (cd.isRemote && !isAnyModalOpen()) {
@@ -438,6 +468,43 @@ public class ShopRootWidget extends WidgetGroup {
                 ShopUiDraw.drawTopHighlight(graphics, gx + 6, gy + balFrameY, 84, ShopUiDraw.rPanel(), 0x12FFFFFF);
                 ShopUiDraw.drawTopHighlight(graphics, gx + 94, gy + 6, rightPanelW, ShopUiDraw.rPanel(), 0x12FFFFFF);
                 graphics.fill(gx + 101, gy + 28, gx + 94 + rightPanelW - 7, gy + 29, ShopUiDraw.COL_DIVIDER);
+
+                // Sound speaker icon inside audioBtn
+                if (audioBtn != null) {
+                    int ax = audioBtn.getPositionX();
+                    int ay = audioBtn.getPositionY();
+                    boolean bgmOn = NekoShopConfig.isClientShopBgmEnabled()
+                            && NekoShopConfig.getClientShopBgmVolume() > 0.0F;
+                    float bgmVol = NekoShopConfig.getClientShopBgmVolume();
+                    int bodyCol = bgmOn ? ShopUiDraw.COL_TEXT_MAIN : ShopUiDraw.COL_TEXT_DIM;
+
+                    // Speaker body (10x8 crisp glyph centered in 16x16 button)
+                    graphics.fill(ax + 3, ay + 6, ax + 5, ay + 10, bodyCol);
+                    graphics.fill(ax + 5, ay + 5, ax + 6, ay + 11, bodyCol);
+                    graphics.fill(ax + 6, ay + 4, ax + 8, ay + 12, bodyCol);
+
+                    if (bgmOn) {
+                        int waveCol = ShopUiDraw.accent();
+                        // Inner sound wave
+                        graphics.fill(ax + 9, ay + 5, ax + 10, ay + 6, waveCol);
+                        graphics.fill(ax + 10, ay + 6, ax + 11, ay + 10, waveCol);
+                        graphics.fill(ax + 9, ay + 10, ax + 10, ay + 11, waveCol);
+                        // Outer sound wave when volume >= 50%
+                        if (bgmVol >= 0.50F) {
+                            graphics.fill(ax + 11, ay + 4, ax + 12, ay + 5, waveCol);
+                            graphics.fill(ax + 12, ay + 5, ax + 13, ay + 11, waveCol);
+                            graphics.fill(ax + 11, ay + 11, ax + 12, ay + 12, waveCol);
+                        }
+                    } else {
+                        // Muted cross mark
+                        int muteCol = 0xFFFF7A7A;
+                        graphics.fill(ax + 9, ay + 6, ax + 10, ay + 7, muteCol);
+                        graphics.fill(ax + 12, ay + 6, ax + 13, ay + 7, muteCol);
+                        graphics.fill(ax + 10, ay + 7, ax + 12, ay + 9, muteCol);
+                        graphics.fill(ax + 9, ay + 9, ax + 10, ay + 10, muteCol);
+                        graphics.fill(ax + 12, ay + 9, ax + 13, ay + 10, muteCol);
+                    }
+                }
 
                 // Theme palette glowing accent icon inside themeBtn
                 if (themeBtn != null) {
@@ -611,7 +678,9 @@ public class ShopRootWidget extends WidgetGroup {
 
             @Override
             public void onTradeModalClosed() {
-                if (!withdrawModalOpen && (themeModal == null || !themeModal.isOpen())) {
+                if (!withdrawModalOpen
+                        && (themeModal == null || !themeModal.isOpen())
+                        && (audioModal == null || !audioModal.isOpen())) {
                     setMainControlsActive(true);
                 }
             }
@@ -633,12 +702,33 @@ public class ShopRootWidget extends WidgetGroup {
 
             @Override
             public void onThemeModalClosed() {
-                if (!withdrawModalOpen && (tradeModal == null || !tradeModal.isOpen())) {
+                if (!withdrawModalOpen
+                        && (tradeModal == null || !tradeModal.isOpen())
+                        && (audioModal == null || !audioModal.isOpen())) {
                     setMainControlsActive(true);
                 }
             }
         }, guiWidth, guiHeight);
         addWidget(themeModal);
+    }
+
+    private void buildAudioModal() {
+        audioModal = new AudioModalWidget(new AudioModalWidget.Host() {
+            @Override
+            public void onAudioSettingsChanged() {
+                updateHeaderButtons();
+            }
+
+            @Override
+            public void onAudioModalClosed() {
+                if (!withdrawModalOpen
+                        && (tradeModal == null || !tradeModal.isOpen())
+                        && (themeModal == null || !themeModal.isOpen())) {
+                    setMainControlsActive(true);
+                }
+            }
+        }, guiWidth, guiHeight);
+        addWidget(audioModal);
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -687,6 +777,9 @@ public class ShopRootWidget extends WidgetGroup {
         if (balanceClickBtn != null) {
             balanceClickBtn.setHoverTexture(ShopUiDraw.roundHover(0x20FFFFFF, ShopUiDraw.rBtn()));
         }
+        if (audioBtn != null) {
+            audioBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
+        }
         if (themeBtn != null) {
             themeBtn.setHoverTexture(ShopUiDraw.roundHover(ShopUiDraw.COL_BTN_HOVER, ShopUiDraw.rBtn()));
         }
@@ -709,6 +802,9 @@ public class ShopRootWidget extends WidgetGroup {
         }
         if (themeModal != null) {
             themeModal.applyTheme();
+        }
+        if (audioModal != null) {
+            audioModal.applyTheme();
         }
         updateHeaderButtons();
         if (withdrawModalOpen) {
@@ -1041,6 +1137,9 @@ public class ShopRootWidget extends WidgetGroup {
     @Override
     @OnlyIn(Dist.CLIENT)
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (audioModal != null && audioModal.isOpen()) {
+            return audioModal.keyPressed(keyCode, scanCode, modifiers);
+        }
         if (themeModal != null && themeModal.isOpen()) {
             return themeModal.keyPressed(keyCode, scanCode, modifiers);
         }
@@ -1058,10 +1157,39 @@ public class ShopRootWidget extends WidgetGroup {
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public boolean mouseWheelMove(double mouseX, double mouseY, double wheelDelta) {
+        if (wheelDelta != 0.0
+                && !isAnyModalOpen()
+                && audioBtn != null
+                && audioBtn.isVisible()
+                && audioBtn.isActive()
+                && audioBtn.isMouseOverElement(mouseX, mouseY)) {
+            adjustBgmVolumeByWheel(wheelDelta);
+            return true;
+        }
+        return super.mouseWheelMove(mouseX, mouseY, wheelDelta);
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void adjustBgmVolumeByWheel(double wheelDelta) {
+        int step = Screen.hasShiftDown() ? 1 : 5;
+        boolean wasEnabled = NekoShopConfig.isClientShopBgmEnabled();
+        int currentPct = wasEnabled ? Math.round(NekoShopConfig.getClientShopBgmVolume() * 100.0F) : 0;
+        int nextPct = Math.max(0, Math.min(100, currentPct + (wheelDelta > 0.0 ? step : -step)));
+        if (nextPct > 0 && !wasEnabled) {
+            NekoShopConfig.setClientShopBgmEnabled(true);
+        }
+        NekoShopConfig.setClientShopBgmVolume(nextPct / 100.0, true);
+        updateHeaderButtons();
+    }
+
     private boolean isAnyModalOpen() {
         return withdrawModalOpen
                 || (tradeModal != null && tradeModal.isOpen())
-                || (themeModal != null && themeModal.isOpen());
+                || (themeModal != null && themeModal.isOpen())
+                || (audioModal != null && audioModal.isOpen());
     }
 
     @OnlyIn(Dist.CLIENT)
@@ -1113,6 +1241,10 @@ public class ShopRootWidget extends WidgetGroup {
     @Override
     @OnlyIn(Dist.CLIENT)
     public void drawInForeground(GuiGraphics graphics, int mouseX, int mouseY, float partialTicks) {
+        if (audioModal != null && audioModal.isOpen()) {
+            audioModal.drawInForeground(graphics, mouseX, mouseY, partialTicks);
+            return;
+        }
         if (themeModal != null && themeModal.isOpen()) {
             themeModal.drawInForeground(graphics, mouseX, mouseY, partialTicks);
             return;
@@ -1166,12 +1298,19 @@ public class ShopRootWidget extends WidgetGroup {
 
     @OnlyIn(Dist.CLIENT)
     private void playResultSound(boolean success) {
+        if (!NekoShopConfig.isClientShopSfxEnabled()) {
+            return;
+        }
+        float scale = NekoShopConfig.getClientShopSfxVolume();
+        if (scale <= 0.0F) {
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc != null && mc.getSoundManager() != null) {
             if (success) {
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25F, 0.35F));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.EXPERIENCE_ORB_PICKUP, 1.25F, 0.35F * scale));
             } else {
-                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F, 0.45F));
+                mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.VILLAGER_NO, 1.0F, 0.45F * scale));
             }
         }
     }
@@ -1184,6 +1323,9 @@ public class ShopRootWidget extends WidgetGroup {
         personalAccountBtn.setActive(active);
         teamAccountBtn.setActive(active);
         balanceClickBtn.setActive(active);
+        if (audioBtn != null) {
+            audioBtn.setActive(active);
+        }
         if (themeBtn != null) {
             themeBtn.setActive(active);
         }
@@ -1193,12 +1335,30 @@ public class ShopRootWidget extends WidgetGroup {
     }
 
     @OnlyIn(Dist.CLIENT)
+    private void openAudioModal() {
+        if (withdrawModalOpen) {
+            setWithdrawModalOpen(false);
+        }
+        if (tradeModal != null && tradeModal.isOpen()) {
+            tradeModal.close();
+        }
+        if (themeModal != null && themeModal.isOpen()) {
+            themeModal.close();
+        }
+        setMainControlsActive(false);
+        audioModal.open();
+    }
+
+    @OnlyIn(Dist.CLIENT)
     private void openThemeModal() {
         if (withdrawModalOpen) {
             setWithdrawModalOpen(false);
         }
         if (tradeModal != null && tradeModal.isOpen()) {
             tradeModal.close();
+        }
+        if (audioModal != null && audioModal.isOpen()) {
+            audioModal.close();
         }
         setMainControlsActive(false);
         themeModal.open();
@@ -1212,6 +1372,9 @@ public class ShopRootWidget extends WidgetGroup {
         if (themeModal != null && themeModal.isOpen()) {
             themeModal.close();
         }
+        if (audioModal != null && audioModal.isOpen()) {
+            audioModal.close();
+        }
         if (tradeModal.open(targetOfferId)) {
             setMainControlsActive(false);
         }
@@ -1224,6 +1387,9 @@ public class ShopRootWidget extends WidgetGroup {
         }
         if (open && themeModal != null && themeModal.isOpen()) {
             themeModal.close();
+        }
+        if (open && audioModal != null && audioModal.isOpen()) {
+            audioModal.close();
         }
         this.withdrawModalOpen = open;
         withdrawModalBackdrop.setVisible(open);
@@ -1345,6 +1511,24 @@ public class ShopRootWidget extends WidgetGroup {
         teamAccountBtn.setHoverTooltips(buildTeamAccountTooltip());
 
         balanceClickBtn.setHoverTooltips(buildBalanceBoxTooltip());
+
+        if (audioBtn != null) {
+            audioBtn.setButtonTexture(ShopUiDraw.roundPanel(
+                    ShopUiDraw.btnBg(),
+                    ShopUiDraw.btnBorder(),
+                    ShopUiDraw.rBtn()
+            ));
+            boolean bgmOn = NekoShopConfig.isClientShopBgmEnabled()
+                    && NekoShopConfig.getClientShopBgmVolume() > 0.0F;
+            Component audioState = bgmOn
+                    ? Component.literal(Math.round(NekoShopConfig.getClientShopBgmVolume() * 100.0F) + "%")
+                    : Component.translatable("nekoshop.ui.audio_status_muted");
+            audioBtn.setHoverTooltips(List.of(
+                    Component.translatable("nekoshop.ui.audio_btn_title", audioState)
+                            .withStyle(ChatFormatting.AQUA),
+                    Component.translatable("nekoshop.ui.audio_btn_tip").withStyle(ChatFormatting.GRAY)
+            ));
+        }
 
         if (themeBtn != null) {
             themeBtn.setButtonTexture(ShopUiDraw.roundPanel(

@@ -12,6 +12,7 @@ import cn.dancingsnow.nekoshop.network.ClientboundSyncShopDataPacket;
 import cn.dancingsnow.nekoshop.registry.ModArgumentTypes;
 import cn.dancingsnow.nekoshop.registry.ModCreativeTabs;
 import cn.dancingsnow.nekoshop.registry.ModItems;
+import cn.dancingsnow.nekoshop.registry.ModSounds;
 import cn.dancingsnow.nekoshop.ui.ShopUIFactory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -53,6 +54,7 @@ public class NekoShop {
         ModItems.register(modBus);
         ModCreativeTabs.register(modBus);
         ModArgumentTypes.register(modBus);
+        ModSounds.register(modBus);
 
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(this::onClientSetup);

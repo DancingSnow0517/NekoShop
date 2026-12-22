@@ -67,6 +67,10 @@ public final class NekoShopConfig {
     public static final ForgeConfigSpec.DoubleValue CLIENT_UI_OPACITY;
     public static final ForgeConfigSpec.DoubleValue CLIENT_CORNER_RADIUS_SCALE;
     public static final ForgeConfigSpec.ConfigValue<String> CLIENT_ACCENT_COLOR;
+    public static final ForgeConfigSpec.BooleanValue CLIENT_ENABLE_SHOP_BGM;
+    public static final ForgeConfigSpec.DoubleValue CLIENT_SHOP_BGM_VOLUME;
+    public static final ForgeConfigSpec.BooleanValue CLIENT_ENABLE_SHOP_SFX;
+    public static final ForgeConfigSpec.DoubleValue CLIENT_SHOP_SFX_VOLUME;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -150,6 +154,21 @@ public final class NekoShopConfig {
         CLIENT_ACCENT_COLOR = client
                 .comment("Optional custom hex accent color (e.g. \"#55FFFF\" or \"#FF88CC\"). Leave empty to use the theme preset accent.")
                 .define("accentColor", "");
+        client.pop();
+
+        client.push("audio");
+        CLIENT_ENABLE_SHOP_BGM = client
+                .comment("Play background music while the NekoShop UI is open.")
+                .define("enableShopBgm", true);
+        CLIENT_SHOP_BGM_VOLUME = client
+                .comment("Relative volume for the NekoShop background music (0.0 to 1.0, scaled by Minecraft's Master and Music sliders).")
+                .defineInRange("shopBgmVolume", 0.85, 0.0, 1.0);
+        CLIENT_ENABLE_SHOP_SFX = client
+                .comment("Play trade and feedback sound effects inside the NekoShop UI.")
+                .define("enableShopSfx", true);
+        CLIENT_SHOP_SFX_VOLUME = client
+                .comment("Relative volume for NekoShop UI trade feedback sound effects (0.0 to 1.0).")
+                .defineInRange("shopSfxVolume", 1.0, 0.0, 1.0);
         client.pop();
 
         CLIENT_SPEC = client.build();
@@ -295,6 +314,66 @@ public final class NekoShopConfig {
 
     public static float getClientCornerRadiusScale() {
         return CLIENT_SPEC.isLoaded() ? CLIENT_CORNER_RADIUS_SCALE.get().floatValue() : 1.0F;
+    }
+
+    public static boolean isClientShopBgmEnabled() {
+        return !CLIENT_SPEC.isLoaded() || CLIENT_ENABLE_SHOP_BGM.get();
+    }
+
+    public static void setClientShopBgmEnabled(boolean enabled) {
+        if (CLIENT_SPEC.isLoaded()) {
+            CLIENT_ENABLE_SHOP_BGM.set(enabled);
+            CLIENT_SPEC.save();
+        }
+    }
+
+    public static float getClientShopBgmVolume() {
+        return CLIENT_SPEC.isLoaded() ? CLIENT_SHOP_BGM_VOLUME.get().floatValue() : 0.85F;
+    }
+
+    public static void setClientShopBgmVolume(double value, boolean save) {
+        if (CLIENT_SPEC.isLoaded()) {
+            double clamped = Math.max(0.0, Math.min(1.0, Math.round(value * 100.0) / 100.0));
+            CLIENT_SHOP_BGM_VOLUME.set(clamped);
+            if (save) {
+                CLIENT_SPEC.save();
+            }
+        }
+    }
+
+    public static boolean isClientShopSfxEnabled() {
+        return !CLIENT_SPEC.isLoaded() || CLIENT_ENABLE_SHOP_SFX.get();
+    }
+
+    public static void setClientShopSfxEnabled(boolean enabled) {
+        if (CLIENT_SPEC.isLoaded()) {
+            CLIENT_ENABLE_SHOP_SFX.set(enabled);
+            CLIENT_SPEC.save();
+        }
+    }
+
+    public static float getClientShopSfxVolume() {
+        return CLIENT_SPEC.isLoaded() ? CLIENT_SHOP_SFX_VOLUME.get().floatValue() : 1.0F;
+    }
+
+    public static void setClientShopSfxVolume(double value, boolean save) {
+        if (CLIENT_SPEC.isLoaded()) {
+            double clamped = Math.max(0.0, Math.min(1.0, Math.round(value * 100.0) / 100.0));
+            CLIENT_SHOP_SFX_VOLUME.set(clamped);
+            if (save) {
+                CLIENT_SPEC.save();
+            }
+        }
+    }
+
+    public static void resetClientAudioDefaults() {
+        if (CLIENT_SPEC.isLoaded()) {
+            CLIENT_ENABLE_SHOP_BGM.set(true);
+            CLIENT_SHOP_BGM_VOLUME.set(0.85);
+            CLIENT_ENABLE_SHOP_SFX.set(true);
+            CLIENT_SHOP_SFX_VOLUME.set(1.0);
+            CLIENT_SPEC.save();
+        }
     }
 
     public static int getClientCustomAccentRgb() {

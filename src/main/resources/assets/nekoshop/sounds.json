@@ -1,0 +1,10 @@
+{
+  "music.shop_bgm": {
+    "sounds": [
+      {
+        "name": "nekoshop:music/shop_bgm",
+        "stream": true
+      }
+    ]
+  }
+}
